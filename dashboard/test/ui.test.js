@@ -280,3 +280,35 @@ test('IM3: a bad file shows an error and writes nothing', { skip }, async () => 
   assert.match(r.msg, /읽을 수 없습니다/);
   assert.equal(r.writes, 0);
 });
+
+test('IM4: pasting backup text previews and merges without a file picker', { skip }, async () => {
+  const r = await run(async p => {
+    await onSettings(p);
+    await p.click('text=파일 선택이 안 되면');
+    await p.fill('#import-text', LG.backupJson([impTest], impSettings, '2026-11-28T10:00:00Z'));
+    await p.click('text=붙여넣은 내용 확인'); await p.waitForTimeout(100);
+    const preview = await p.textContent('.import-preview');
+    await p.click('text=합치기'); await p.waitForTimeout(400);
+    return { preview, ids: await p.evaluate(() => [...window.__store.keys()].sort()) };
+  });
+  assert.match(r.preview, /붙여넣은 내용/);
+  assert.match(r.preview, /시험 1건/);
+  assert.deepEqual(r.ids, ['imp1', 'x']);
+});
+
+test('IM5: dropping a backup file onto the import area previews it', { skip }, async () => {
+  const preview = await run(async p => {
+    await onSettings(p);
+    const text = LG.backupJson([impTest], impSettings, '2026-11-28T10:00:00Z');
+    await p.evaluate(text => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([text], 'dropped.json', { type: 'application/json' }));
+      const zone = document.querySelector('.import-drop');
+      zone.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true }));
+      zone.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    }, text);
+    await p.waitForTimeout(150);
+    return p.textContent('.import-preview');
+  });
+  assert.match(preview, /dropped\.json/);
+});
