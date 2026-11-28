@@ -1,0 +1,84 @@
+// 시험검증 현황판 — 순수 로직 (브라우저: window.TestLogic, Node: module.exports)
+(function () {
+  'use strict';
+
+  const STAGES = [
+    '시험의뢰 접수', '시험절차서 개발', '시험절차서 확정', '시험계획 승인', '시험수행',
+    '시험결과서 검토', '시험결과서 확정', '시험성적서 발행', '시험결과물 정리',
+  ];
+  const FOLDERS = [
+    '01_의뢰접수', '02_절차서개발', '03_절차서확정', '04_계획승인', '05_시험수행',
+    '06_결과서검토', '07_결과서확정', '08_성적서발행', '09_결과물정리',
+  ];
+  const GATES = [
+    { stage: 3, name: '절차서 확정' },
+    { stage: 5, name: '시험수행 완료' },
+    { stage: 8, name: '성적서 발행' },
+  ];
+  const DEFAULT_DOCS = [
+    { stage: 1, name: '시험의뢰서' },
+    { stage: 2, name: '절차서 초안' },
+    { stage: 3, name: '시험절차서(확정본)' },
+    { stage: 4, name: '시험계획서' },
+    { stage: 4, name: '승인 문서' },
+    { stage: 5, name: '측정 데이터/로그' },
+    { stage: 5, name: '시험 사진' },
+    { stage: 6, name: '결과서 초안, 검토 의견' },
+    { stage: 7, name: '시험결과서(확정본)' },
+    { stage: 8, name: '시험성적서' },
+  ];
+  const ID_FIELDS = { year: '년도', business: '사업명', requester: '의뢰기관명', testName: '시험명' };
+  const DEFAULT_ID_FORMAT = ['year', 'business', 'requester', 'testName'];
+
+  function sanitizeSegment(s) {
+    return String(s == null ? '' : s).replace(/[\/\\:*?"<>|]/g, '').trim();
+  }
+
+  function segmentValue(test, key) {
+    if (key === 'year') return String(test.requestDate || '').slice(0, 4);
+    return test[key];
+  }
+
+  function buildBaseId(test, format) {
+    return (format || DEFAULT_ID_FORMAT)
+      .map(k => sanitizeSegment(segmentValue(test, k)))
+      .filter(Boolean)
+      .join('-');
+  }
+
+  function assignDisplayIds(tests, format) {
+    const sorted = [...tests].sort((a, b) =>
+      String(a.createdAt).localeCompare(String(b.createdAt)) || String(a.id).localeCompare(String(b.id)));
+    const seen = new Map();
+    const out = new Map();
+    for (const t of sorted) {
+      const baseId = buildBaseId(t, format);
+      const n = (seen.get(baseId) || 0) + 1;
+      seen.set(baseId, n);
+      out.set(t.id, n === 1 ? baseId : baseId + '-' + n);
+    }
+    return out;
+  }
+
+  function newTest(fields, today) {
+    const f = fields || {};
+    const g = f.gates || {};
+    return {
+      business: f.business || '', project: f.project || '', requester: f.requester || '',
+      testName: f.testName || '', requestDate: f.requestDate || today,
+      stage: 1, done: false,
+      gates: { '3': g['3'] || null, '5': g['5'] || null, '8': g['8'] || null },
+      completed: {},
+      delayReason: '', memo: '', driveUrl: '',
+      docs: DEFAULT_DOCS.map((d, i) => ({ id: d.stage + '-' + i, stage: d.stage, name: d.name, status: 'none', url: '' })),
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  const api = {
+    STAGES, FOLDERS, GATES, DEFAULT_DOCS, ID_FIELDS, DEFAULT_ID_FORMAT,
+    sanitizeSegment, buildBaseId, assignDisplayIds, newTest,
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else window.TestLogic = api;
+})();
