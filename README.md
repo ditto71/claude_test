@@ -5,7 +5,7 @@ claude.ai의 Artifact(웹 페이지)로 동작하고, 데이터는 페이지에 
 
 - 보고용 요약: 진행 중·지연·이번 달 성적서 발행 건수, 지연 시험, 과제별/사업별 진행현황, 완료된 시험, 사업별 실적
 - 시험 관리: 등록, 단계 진행/되돌리기, 관문 목표일, 단계별 문서 체크리스트(구글 드라이브 링크)
-- 설정: 사업(실적 사업) 목록과 코드, 고유번호 형식
+- 설정: 사업(실적 사업) 목록과 코드, 고유번호 형식, 데이터 내보내기(엑셀용 CSV, 전체 백업 JSON)
 
 9단계: 시험의뢰 접수 → 시험절차서 개발 → 시험절차서 확정 → 시험계획 승인 → 시험수행 → 시험결과서 검토 → 시험결과서 확정 → 시험성적서 발행 → 시험결과물 정리
 
@@ -20,7 +20,7 @@ claude.ai의 Artifact(웹 페이지)로 동작하고, 데이터는 페이지에 
    ```
    dashboard/index.html 을 새 Artifact로 게시해줘.
    - files: {"logic.js": "dashboard/logic.js"}
-   - capabilities: {"db": {"rules": [{"path": "tests", "read": "view", "write": "admin"}, {"path": "settings", "read": "view", "write": "admin"}]}, "user": {}}
+   - capabilities: {"db": {"rules": [{"path": "tests", "read": "view", "write": "admin"}, {"path": "settings", "read": "view", "write": "admin"}]}, "user": {}, "downloads": true}
    - icon: checklist
    게시가 끝나면 그 Artifact 저장소의 settings/main 문서에 아래 사업 목록을 넣어줘.
    idFormat은 ["year","businessCode","requester","testName"]로 해줘.
