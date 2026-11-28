@@ -163,6 +163,7 @@ body.skin-b nav a[aria-current="page"] { background: transparent; color: var(--b
 body.skin-b .tiles { gap: 0; background: var(--surface); border: 1px solid var(--line); }
 body.skin-b .tile { border: 0; border-right: 1px solid var(--line); border-radius: 0; }
 body.skin-b .tile:last-child { border-right: 0; }
+@media (max-width: 640px) { body.skin-b .tile { border-right: 0; border-bottom: 1px solid var(--line); } body.skin-b .tile:last-child { border-bottom: 0; } }
 body.skin-b .tile .v { font-family: var(--mono); font-weight: 600; font-size: 40px; }
 body.skin-b .tile .k { text-transform: none; letter-spacing: 0.04em; font-weight: 600; }
 body.skin-b section > h2 { text-transform: none; letter-spacing: 0.01em; padding-left: 10px; box-shadow: inset 3px 0 0 var(--signal); }
@@ -223,8 +224,8 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
   'use strict';
   const L = window.TestLogic;
   const app = document.getElementById('app');
-  // 디자인 시안: a(기본) · b(계측기) · c(보고서, 사용 중)
-  const SKIN = window.__SKIN__ || 'c';
+  // 디자인 시안: a(기본) · b(계측기, 사용 중) · c(보고서)
+  const SKIN = window.__SKIN__ || 'b';
   document.body.classList.add('skin-' + SKIN);
 
   // ---------- 상태 ----------
