@@ -161,7 +161,7 @@ a { color: var(--accent); }
   // ---------- 상태 ----------
   const S = {
     db: null, canEdit: false, loading: true, error: '',
-    tests: [], settings: { idFormat: L.DEFAULT_ID_FORMAT.slice(), businesses: [] }, bizError: '',
+    tests: [], settings: { idFormat: L.DEFAULT_ID_FORMAT.slice(), businesses: [] }, bizError: '', downloads: null, exportMsg: '',
     view: 'summary', groupKey: 'project',
     perfFrom: '', perfTo: '',
     filter: { business: '', project: '', status: '' },
@@ -553,6 +553,30 @@ a { color: var(--accent); }
         h('button', { type: 'submit' }, '사업 추가')));
   }
 
+  // ---------- 내보내기 ----------
+  const SAVE_ERRORS = {
+    declined: '저장을 취소했습니다.',
+    rate_limited: '저장 창이 이미 열려 있습니다. 잠시 후 다시 누르세요.',
+    host_unavailable: '이 앱에서는 파일을 저장할 수 없습니다. 브라우저나 PC에서 열어 저장하세요.',
+  };
+  function saveFile(filename, data) {
+    S.downloads.save({ filename, data }).then(
+      () => { S.exportMsg = '저장했습니다: ' + filename; render(); },
+      e => { S.exportMsg = SAVE_ERRORS[e && e.code] || '이 화면에서는 파일을 저장할 수 없습니다.'; render(); });
+  }
+  function viewExport() {
+    const stamp = TODAY;
+    return h('section', {},
+      h('h2', {}, '데이터 내보내기'),
+      h('p', { class: 'hint', style: 'margin:0 0 10px' }, '시험 기록은 이 페이지 저장소에만 있습니다. 정기적으로 내 PC에 저장해 두세요. CSV는 엑셀에서 열리고, JSON은 설정까지 포함한 전체 백업입니다.'),
+      S.downloads ? h('div', { class: 'toolbar' },
+        h('button', { type: 'button', onclick: () => saveFile('시험검증현황_' + stamp + '.csv', L.testsToCsv(S.tests, ids(), TODAY)) }, '엑셀용 CSV 저장'),
+        h('button', { type: 'button', onclick: () => saveFile('시험검증백업_' + stamp + '.json', L.backupJson(S.tests, S.settings, new Date().toISOString())) }, '전체 백업(JSON) 저장'),
+        h('span', { class: 'hint' }, '시험 ' + S.tests.length + '건')) :
+        h('p', { class: 'hint' }, '이 화면에서는 파일 저장을 쓸 수 없습니다. claude.ai에서 페이지를 열어 주세요.'),
+      S.exportMsg ? h('p', { class: 'export-msg hint', role: 'status' }, S.exportMsg) : null);
+  }
+
   function viewPreferences() {
     const fmt = S.settings.idFormat;
     const b0 = S.settings.businesses[0];
@@ -571,7 +595,7 @@ a { color: var(--accent); }
       h('ol', { class: 'order' }, fmt.map((k, i) => h('li', {}, slotLabel(k, i),
         S.canEdit ? h('button', { type: 'button', disabled: i === 0, 'aria-label': L.ID_FIELDS[k] + ' 위로', onclick: () => move(i, -1) }, '↑') : null,
         S.canEdit ? h('button', { type: 'button', disabled: i === fmt.length - 1, 'aria-label': L.ID_FIELDS[k] + ' 아래로', onclick: () => move(i, 1) }, '↓') : null))),
-      h('p', {}, '미리보기: ', h('span', { class: 'id' }, L.buildBaseId(sample, fmt))))];
+      h('p', {}, '미리보기: ', h('span', { class: 'id' }, L.buildBaseId(sample, fmt)))), viewExport()];
   }
 
   // ---------- 렌더 ----------
@@ -617,6 +641,7 @@ a { color: var(--accent); }
     const cl = window.claude;
     const db = cl && cl.use ? await cl.use('db') : null;
     const user = cl && cl.use ? await cl.use('user') : null;
+    cl.use('downloads').then(d => { S.downloads = d; requestRender(); }, () => {});
     if (!db) { S.loading = false; render(); return; }
     S.db = db;
     try { S.canEdit = user ? !!(await user.canEdit()) : false; } catch (e) { S.canEdit = false; }

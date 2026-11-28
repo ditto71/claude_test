@@ -28,7 +28,9 @@ async function open() {
     const semit = () => ssubs.forEach(f => f({ exists: true, data: () => JSON.parse(JSON.stringify(settings)) }));
     window.__settings = () => settings;
     const sdoc = { onSnapshot(fn) { ssubs.push(fn); setTimeout(semit, 5); }, set: async d => { await wait(30); settings = JSON.parse(JSON.stringify(d)); semit(); } };
-    window.claude = { use: async n => n === 'db' ? { collection: () => coll, doc: () => sdoc } : n === 'user' ? { canEdit: async () => true } : null };
+    window.__saved = []; window.__declineNext = false;
+    const downloads = { save: async r => { if (window.__declineNext) { window.__declineNext = false; throw { code: 'declined', message: 'no' }; } window.__saved.push(r); return {}; } };
+    window.claude = { use: async n => n === 'db' ? { collection: () => coll, doc: () => sdoc } : n === 'user' ? { canEdit: async () => true } : n === 'downloads' ? downloads : null };
     window.__seed = () => { const t = window.TestLogic.newTest({ business: 'B', requester: 'R', testName: 'T' }, '2026-01-01'); store.set('x', t); emit(); };
   });
   await p.goto('file://' + path.join(__dirname, '..', 'index.html') + '#manage');
@@ -196,4 +198,31 @@ test('C1: summary shows completed tests with dates and document links', { skip }
   assert.ok(r.cells.includes('2026-11-03'), r.cells.join('|'));
   assert.ok(r.cells.includes('2026-11-10'), r.cells.join('|'));
   assert.deepEqual(r.hrefs, ['https://drive.google.com/doc1']);
+});
+
+test('E1: export buttons save CSV and JSON backup', { skip }, async () => {
+  const saved = await run(async p => {
+    await onSettings(p);
+    await p.click('text=엑셀용 CSV 저장'); await p.waitForTimeout(50);
+    await p.click('text=전체 백업(JSON) 저장'); await p.waitForTimeout(50);
+    return p.evaluate(() => window.__saved);
+  });
+  assert.equal(saved.length, 2);
+  assert.match(saved[0].filename, /^시험검증현황_\d{4}-\d{2}-\d{2}\.csv$/);
+  assert.ok(saved[0].data.includes('고유번호,사업명'));
+  assert.ok(saved[0].data.includes('2026-'), saved[0].data.slice(0, 300));
+  assert.match(saved[1].filename, /^시험검증백업_\d{4}-\d{2}-\d{2}\.json$/);
+  const b = JSON.parse(saved[1].data);
+  assert.equal(b.tests.length, 1);
+  assert.equal(b.settings.businesses.length, 2);
+});
+
+test('E2: declined save shows a message and keeps the page working', { skip }, async () => {
+  const msg = await run(async p => {
+    await onSettings(p);
+    await p.evaluate(() => { window.__declineNext = true; });
+    await p.click('text=엑셀용 CSV 저장'); await p.waitForTimeout(50);
+    return p.textContent('.export-msg');
+  });
+  assert.match(msg, /저장을 취소했습니다/);
 });

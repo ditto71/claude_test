@@ -201,6 +201,38 @@
 
   function isHttps(url) { return /^https:\/\//i.test(String(url || '')); }
 
+  // ---------- 내보내기 ----------
+  function csvCell(v) {
+    let s = String(v == null ? '' : v);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;          // 엑셀 수식으로 실행되지 않도록
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+
+  function testsToCsv(tests, idMap, today) {
+    const header = ['고유번호', '사업명', '사업코드', '과제명', '의뢰기관', '시험명', '의뢰일', '현재 단계', '상태', '지연일',
+      ...GATES.map(g => '목표일: ' + g.name), ...STAGES.map(s => '완료일: ' + s), '지연 사유', '메모', '문서 보관', 'Drive 폴더'];
+    const rows = tests.map(t => {
+      const delay = currentDelay(t, today);
+      const docs = t.docs || [];
+      return [
+        idMap.get(t.id) || '', t.business, t.businessCode, t.project, t.requester, t.testName, t.requestDate,
+        t.done ? '완료' : t.stage + '. ' + STAGES[t.stage - 1],
+        t.done ? '완료' : delay ? '지연' : '진행 중',
+        delay ? delay.days : '',
+        ...GATES.map(g => (t.gates || {})[g.stage] || ''),
+        ...STAGES.map((_, i) => (t.completed || {})[i + 1] || ''),
+        t.delayReason, t.memo,
+        docs.filter(d => d.status === 'stored').length + '/' + docs.length,
+        t.driveUrl,
+      ];
+    });
+    return '﻿' + [header, ...rows].map(r => r.map(csvCell).join(',')).join('\r\n');
+  }
+
+  function backupJson(tests, settings, exportedAt) {
+    return JSON.stringify({ format: 'test-dashboard-backup', version: 1, exportedAt, settings, tests }, null, 2);
+  }
+
   function completedList(tests) {
     return tests.filter(t => t.done).sort((a, b) =>
       String((b.completed || {})['9'] || '').localeCompare(String((a.completed || {})['9'] || '')) || String(a.id).localeCompare(String(b.id)));
@@ -211,7 +243,7 @@
   }
 
   const api = {
-    isHttps, linkedDocs, completedList, normalizeCode, validateBusiness, resolveBusiness, businessUsage,
+    isHttps, linkedDocs, completedList, testsToCsv, backupJson, normalizeCode, validateBusiness, resolveBusiness, businessUsage,
     STAGES, FOLDERS, GATES, DEFAULT_DOCS, ID_FIELDS, DEFAULT_ID_FORMAT, UNNAMED,
     sanitizeSegment, buildBaseId, assignDisplayIds, newTest,
     daysBetween, missingDocs, advance, revert, currentDelay, lateHistory,
