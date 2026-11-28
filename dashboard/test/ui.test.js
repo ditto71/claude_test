@@ -312,3 +312,59 @@ test('IM5: dropping a backup file onto the import area previews it', { skip }, a
   });
   assert.match(preview, /dropped\.json/);
 });
+
+test('N1: numbered docs get a number field that saves; others do not', { skip }, async () => {
+  const r = await run(async p => {
+    const other = await p.$('#d-num-5-5');
+    await p.fill('#d-num-8-9', ' CERT-1 '); await p.focus('#d-memo'); await p.waitForTimeout(250);
+    return { other: !!other, num: await p.evaluate(() => window.__store.get('x').docs.find(d => d.id === '8-9').number) };
+  });
+  assert.equal(r.other, false);
+  assert.equal(r.num, 'CERT-1');
+});
+
+test('N2: a number already used by another test shows a warning', { skip }, async () => {
+  const warn = await run(async p => {
+    await p.evaluate(() => {
+      const y = window.TestLogic.newTest({ business: 'B', requester: 'R', testName: '다른시험' }, '2026-01-01');
+      y.docs = y.docs.map(d => d.id === '1-0' ? { ...d, number: 'DUP-1' } : d);
+      window.__store.set('y', y); window.__emit();
+    });
+    await p.waitForTimeout(100);
+    await p.fill('#d-num-1-0', 'dup-1'); await p.focus('#d-memo'); await p.waitForTimeout(250);
+    return p.textContent('.num-dup');
+  });
+  assert.match(warn, /다른시험/);
+});
+
+test('N3: search by document number filters the list', { skip }, async () => {
+  const rows = await run(async p => {
+    await p.evaluate(() => {
+      const y = window.TestLogic.newTest({ business: 'B', requester: 'R', testName: '다른시험' }, '2026-01-01');
+      window.__store.set('y', y);
+      const x = window.__store.get('x'); x.docs = x.docs.map(d => d.id === '3-2' ? { ...d, number: 'TP-2026-013' } : d);
+      window.__emit();
+    });
+    await p.waitForTimeout(100);
+    await p.fill('#f-search', 'tp-2026'); await p.waitForTimeout(100);
+    await p.focus('#d-memo'); await p.waitForTimeout(100);
+    return p.$$eval('tr.row td.id', es => es.map(e => e.textContent));
+  });
+  assert.equal(rows.length, 1);
+  assert.match(rows[0], /T$/);
+});
+
+test('N4: completed table shows the certificate number', { skip }, async () => {
+  const text = await run(async p => {
+    await p.evaluate(() => {
+      const t = window.__store.get('x');
+      t.done = true; t.stage = 9; t.completed = { '8': '2026-11-03', '9': '2026-11-10' };
+      t.docs = t.docs.map(d => d.id === '8-9' ? { ...d, number: 'CERT-7' } : d);
+      window.__emit(); location.hash = '#summary';
+    });
+    await p.waitForTimeout(100);
+    return p.textContent('.done-section');
+  });
+  assert.match(text, /성적서 번호/);
+  assert.match(text, /CERT-7/);
+});

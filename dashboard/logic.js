@@ -27,6 +27,42 @@
     { stage: 7, name: '시험결과서(확정본)' },
     { stage: 8, name: '시험성적서' },
   ];
+  // 공통 엑셀(번호 대장)에서 받은 번호를 기록하는 문서
+  const NUMBERED_DOCS = [
+    { key: 'request', stage: 1, name: '시험의뢰서', label: '의뢰서 번호' },
+    { key: 'procedure', stage: 3, name: '시험절차서(확정본)', label: '절차서 번호' },
+    { key: 'result', stage: 7, name: '시험결과서(확정본)', label: '결과서 번호' },
+    { key: 'certificate', stage: 8, name: '시험성적서', label: '성적서 번호' },
+  ];
+  function numberedOf(doc) { return NUMBERED_DOCS.find(n => n.stage === doc.stage && n.name === doc.name) || null; }
+  function isNumberedDoc(doc) { return !!numberedOf(doc); }
+  function docNumbers(test) {
+    const out = {};
+    for (const n of NUMBERED_DOCS) {
+      const d = (test.docs || []).find(x => x.stage === n.stage && x.name === n.name);
+      out[n.key] = d && d.number ? String(d.number) : '';
+    }
+    return out;
+  }
+  const numKey = v => String(v == null ? '' : v).trim().toUpperCase();
+  function findDuplicateNumber(tests, testId, docId, number) {
+    const k = numKey(number);
+    if (!k) return [];
+    const out = [];
+    for (const t of tests) for (const d of t.docs || []) {
+      if (t.id === testId && d.id === docId) continue;
+      if (numKey(d.number) === k) out.push({ test: t, doc: d });
+    }
+    return out;
+  }
+  function matchesSearch(test, q, displayId) {
+    const k = String(q || '').trim().toLowerCase();
+    if (!k) return true;
+    const hay = [displayId, test.testName, test.project, test.requester, ...(test.docs || []).map(d => d.number)]
+      .map(v => String(v || '').toLowerCase());
+    return hay.some(v => v.includes(k));
+  }
+
   const ID_FIELDS = { year: '년도', business: '사업명', businessCode: '사업코드', requester: '의뢰기관명', testName: '시험명' };
   const DEFAULT_ID_FORMAT = ['year', 'businessCode', 'requester', 'testName'];
 
@@ -96,7 +132,7 @@
       gates: { '3': g['3'] || null, '5': g['5'] || null, '8': g['8'] || null },
       completed: {},
       delayReason: '', memo: '', driveUrl: '',
-      docs: DEFAULT_DOCS.map((d, i) => ({ id: d.stage + '-' + i, stage: d.stage, name: d.name, status: 'none', url: '' })),
+      docs: DEFAULT_DOCS.map((d, i) => ({ id: d.stage + '-' + i, stage: d.stage, name: d.name, status: 'none', url: '', number: '' })),
       createdAt: new Date().toISOString(),
     };
   }
@@ -210,6 +246,7 @@
 
   function testsToCsv(tests, idMap, today) {
     const header = ['고유번호', '사업명', '사업코드', '과제명', '의뢰기관', '시험명', '의뢰일', '현재 단계', '상태', '지연일',
+      ...NUMBERED_DOCS.map(n => n.label),
       ...GATES.map(g => '목표일: ' + g.name), ...STAGES.map(s => '완료일: ' + s), '지연 사유', '메모', '문서 보관', 'Drive 폴더'];
     const rows = tests.map(t => {
       const delay = currentDelay(t, today);
@@ -219,6 +256,7 @@
         t.done ? '완료' : t.stage + '. ' + STAGES[t.stage - 1],
         t.done ? '완료' : delay ? '지연' : '진행 중',
         delay ? delay.days : '',
+        ...NUMBERED_DOCS.map(n => docNumbers(t)[n.key]),
         ...GATES.map(g => (t.gates || {})[g.stage] || ''),
         ...STAGES.map((_, i) => (t.completed || {})[i + 1] || ''),
         t.delayReason, t.memo,
@@ -251,6 +289,7 @@
       name: str(d.name),
       status: ['none', 'wip', 'stored'].includes(d.status) ? d.status : 'none',
       url: str(d.url),
+      number: str(d.number).trim(),
     }));
     return {
       id: str(r.id),
@@ -330,6 +369,7 @@
   }
 
   const api = {
+    NUMBERED_DOCS, isNumberedDoc, docNumbers, findDuplicateNumber, matchesSearch,
     isHttps, linkedDocs, completedList, testsToCsv, backupJson, parseBackup, normalizeTest, normalizeSettings, planImport, normalizeCode, validateBusiness, resolveBusiness, businessUsage,
     STAGES, FOLDERS, GATES, DEFAULT_DOCS, ID_FIELDS, DEFAULT_ID_FORMAT, UNNAMED,
     sanitizeSegment, buildBaseId, assignDisplayIds, newTest,

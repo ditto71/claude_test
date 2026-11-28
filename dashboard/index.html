@@ -99,6 +99,9 @@ label > input, label > select { color: var(--fg); width: 100%; }
 .doc > span:last-child { display: inline-flex; align-items: center; gap: 2px; }
 .perf-range { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; color: var(--muted); font-size: 12.5px; font-weight: 400; }
 .perf-range input { width: auto; }
+.docnum { grid-column: 1 / -1; display: grid; gap: 2px; }
+.docnum input { font-size: 12px; padding: 4px 6px; width: 100%; }
+.num-dup { color: var(--late); font-size: 11.5px; }
 .import-drop { border: 1px dashed var(--line); border-radius: var(--r); padding: 10px; }
 .import-paste summary { cursor: pointer; color: var(--accent); width: fit-content; }
 .row { cursor: pointer; }
@@ -236,7 +239,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
     tests: [], settings: { idFormat: L.DEFAULT_ID_FORMAT.slice(), businesses: [] }, bizError: '', downloads: null, exportMsg: '', importPreview: null, importConfirm: false, importing: false, importMsg: '',
     view: 'summary', groupKey: 'project',
     perfFrom: '', perfTo: '',
-    filter: { business: '', project: '', status: '' },
+    filter: { business: '', project: '', status: '', q: '' },
     selected: null, creating: false, confirmDelete: false, blocked: null, draft: {},
   };
 
@@ -421,13 +424,14 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
     out.push(h('section', { class: 'done-section' },
       h('h2', {}, '완료된 시험', h('span', { class: 'hint' }, '결과물 정리까지 끝난 시험, 최근 완료 순')),
       doneTests.length ? h('div', { class: 'scroll' }, h('table', {},
-        h('thead', {}, h('tr', {}, ['고유번호', '사업', '과제', '성적서 발행', '완료일', '늦은 관문', '문서'].map(x => h('th', {}, x)))),
+        h('thead', {}, h('tr', {}, ['고유번호', '사업', '과제', '성적서 번호', '성적서 발행', '완료일', '늦은 관문', '문서'].map(x => h('th', {}, x)))),
         h('tbody', {}, doneTests.map(t => {
           const late = L.lateHistory(t);
           return h('tr', {},
             h('td', { class: 'id wrap-text', style: 'min-width:160px' }, idm.get(t.id)),
             h('td', {}, t.business || L.UNNAMED),
             h('td', { class: 'wrap-text', style: 'min-width:100px' }, t.project || '—'),
+            h('td', { class: 'id' }, L.docNumbers(t).certificate || '—'),
             h('td', {}, (t.completed || {})['8'] || '—'),
             h('td', {}, (t.completed || {})['9'] || '—'),
             h('td', { class: 'wrap-text', style: 'min-width:120px' }, late.length ? late.map(x => h('span', { class: 'chip late', style: 'margin:0 4px 2px 0' }, x.gate.name + ' +' + x.days + '일')) : '—'),
@@ -455,7 +459,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
     const idm = ids();
     const f = S.filter;
     const rows = S.tests
-      .filter(t => (!f.business || t.business === f.business) && (!f.project || t.project === f.project) && (!f.status || statusOf(t).key === f.status))
+      .filter(t => (!f.business || t.business === f.business) && (!f.project || t.project === f.project) && (!f.status || statusOf(t).key === f.status) && L.matchesSearch(t, f.q, idm.get(t.id)))
       .sort((a, b) => String(idm.get(a.id)).localeCompare(String(idm.get(b.id)), 'ko'));
     const sel = (id, label, key, opts) => h('select', { id, 'aria-label': label, onchange: e => { S.filter[key] = e.target.value; render(); } },
       h('option', { value: '' }, label + ' 전체'), opts.map(([v, t]) => h('option', { value: v, selected: f[key] === v }, t)));
@@ -466,6 +470,8 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
         sel('f-business', '사업', 'business', uniq('business').map(x => [x, x])),
         sel('f-project', '과제', 'project', uniq('project').map(x => [x, x])),
         sel('f-status', '상태', 'status', [['run', '진행 중'], ['late', '지연'], ['done', '완료']]),
+        h('input', { id: 'f-search', type: 'search', placeholder: '번호·시험명 검색', 'aria-label': '문서번호나 시험명으로 검색', value: f.q, style: 'width:200px',
+          oninput: e => { S.filter.q = e.target.value; render(); } }),
         h('span', { class: 'grow' }),
         S.canEdit ? h('button', { class: 'primary', onclick: () => { S.creating = true; S.selected = null; render(); } }, '새 시험 등록') : null),
       S.creating ? createForm() : null,
@@ -508,6 +514,19 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
       h('div', { class: 'toolbar' }, h('button', { class: 'primary', type: 'submit' }, '등록'), h('button', { type: 'button', onclick: () => { S.creating = false; S.draft = {}; render(); } }, '취소')));
   }
 
+  // 공통 엑셀(번호 대장)에서 받은 문서번호
+  function numberField(t, d, ro, upd) {
+    if (!L.isNumberedDoc(d)) return null;
+    const dup = L.findDuplicateNumber(S.tests, t.id, d.id, d.number);
+    const idm = dup.length ? ids() : null;
+    return h('div', { class: 'docnum' },
+      ro ? h('span', { class: 'id' }, d.number ? '번호 ' + d.number : '번호 미입력')
+        : h('input', { id: 'd-num-' + d.id, class: 'id', placeholder: '문서번호 (공통 엑셀)', 'aria-label': d.name + ' 문서번호', value: d.number || '',
+            onchange: e => { const v = e.target.value.trim(); upd(c => ({ docs: c.docs.map(x => x.id === d.id ? { ...x, number: v } : x) })); } }),
+      dup.length ? h('div', { class: 'num-dup', role: 'status' }, '같은 번호가 다른 곳에도 있습니다: ',
+        dup.map(x => idm.get(x.test.id) + ' (' + x.doc.name + ')').join(', ')) : null);
+  }
+
   function detail(t, displayId) {
     const ro = !S.canEdit;
     const cur = () => current(t.id) || t;
@@ -536,7 +555,8 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
               [['none', '미작성'], ['wip', '작성중'], ['stored', 'Drive 보관']].map(([v, l]) => h('option', { value: v, selected: d.status === v }, l))),
             ro ? null : h('button', { class: 'x', type: 'button', 'aria-label': d.name + ' 삭제', onclick: () => upd(c => ({ docs: c.docs.filter(x => x.id !== d.id) })) }, '×')),
           ro ? null : h('input', { id: 'd-url-' + d.id, type: 'url', placeholder: 'Drive 링크 (선택)', value: d.url || '',
-            onchange: e => { const v = e.target.value.trim(); upd(c => ({ docs: c.docs.map(x => x.id === d.id ? { ...x, url: v } : x) })); } }))),
+            onchange: e => { const v = e.target.value.trim(); upd(c => ({ docs: c.docs.map(x => x.id === d.id ? { ...x, url: v } : x) })); } }),
+          numberField(t, d, ro, upd))),
         ro ? null : h('form', { class: 'adddoc', onsubmit: e => {
             e.preventDefault();
             const inp = e.target.querySelector('input'); const nm = inp.value.trim(); if (!nm) return;
@@ -737,7 +757,10 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
   // ---------- 렌더 ----------
   function render() {
     for (const a of document.querySelectorAll('nav a')) a.setAttribute('aria-current', a.dataset.view === S.view ? 'page' : 'false');
-    const focusId = document.activeElement && document.activeElement.id;
+    const fa = document.activeElement;
+    const focusId = fa && fa.id;
+    let caret = null;
+    try { if (fa && typeof fa.selectionStart === 'number') caret = [fa.selectionStart, fa.selectionEnd]; } catch (e) { caret = null; }
     const kids = [];
     if (!S.db && !S.loading) kids.push(h('div', { class: 'banner' }, '데이터 저장소에 연결할 수 없습니다. claude.ai에 로그인한 상태로 이 페이지를 열어주세요.'));
     if (S.loading) kids.push(h('p', { class: 'hint' }, '시험 목록을 불러오는 중…'));
@@ -745,7 +768,10 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
     if (S.db && !S.canEdit && !S.loading) kids.push(h('div', { class: 'banner' }, '읽기 전용으로 보고 있습니다.'));
     kids.push(...(S.view === 'manage' ? viewManage() : S.view === 'preferences' ? viewPreferences() : viewSummary()));
     app.replaceChildren(...kids);
-    if (focusId) { const el = document.getElementById(focusId); if (el) el.focus({ preventScroll: true }); }
+    if (focusId) {
+      const el = document.getElementById(focusId);
+      if (el) { el.focus({ preventScroll: true }); if (caret) { try { el.setSelectionRange(caret[0], caret[1]); } catch (e) { /* 날짜·파일 칸은 지원 안 함 */ } } }
+    }
   }
 
   // 입력 중이거나 마우스를 누른 상태에서는 화면을 다시 그리지 않는다(입력값·클릭 유실 방지)
