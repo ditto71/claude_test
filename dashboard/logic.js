@@ -133,10 +133,51 @@
     return out;
   }
 
+  function summarize(tests, today) {
+    const month = today.slice(0, 7);
+    return {
+      active: tests.filter(t => !t.done).length,
+      delayed: tests.filter(t => currentDelay(t, today)).length,
+      issuedThisMonth: tests.filter(t => String((t.completed || {})['8'] || '').slice(0, 7) === month).length,
+    };
+  }
+
+  function delayedList(tests, today) {
+    return tests
+      .map(test => ({ test, delay: currentDelay(test, today) }))
+      .filter(x => x.delay)
+      .sort((a, b) => b.delay.days - a.delay.days);
+  }
+
+  const UNNAMED = '(미지정)';
+  function groupBy(tests, key) {
+    const m = new Map();
+    for (const t of tests) {
+      const name = String(t[key] || '').trim() || UNNAMED;
+      if (!m.has(name)) m.set(name, []);
+      m.get(name).push(t);
+    }
+    return [...m.entries()]
+      .map(([name, ts]) => ({ name, tests: ts }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  }
+
+  function businessPerformance(tests, from, to) {
+    return groupBy(tests, 'business').map(g => ({
+      business: g.name,
+      issued: g.tests.filter(t => {
+        const d = (t.completed || {})['8'];
+        return d && d >= from && d <= to;
+      }).length,
+      active: g.tests.filter(t => !t.done).length,
+    }));
+  }
+
   const api = {
-    STAGES, FOLDERS, GATES, DEFAULT_DOCS, ID_FIELDS, DEFAULT_ID_FORMAT,
+    STAGES, FOLDERS, GATES, DEFAULT_DOCS, ID_FIELDS, DEFAULT_ID_FORMAT, UNNAMED,
     sanitizeSegment, buildBaseId, assignDisplayIds, newTest,
     daysBetween, missingDocs, advance, revert, currentDelay, lateHistory,
+    summarize, delayedList, groupBy, businessPerformance,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.TestLogic = api;
