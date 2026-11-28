@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const L = require('../logic.js');
+const OLD = ['year', 'business', 'requester', 'testName'];
 
 test('stages and folders', () => {
   assert.equal(L.STAGES.length, 9);
@@ -19,12 +20,12 @@ test('sanitizeSegment removes forbidden chars and trims', () => {
 const base = { requestDate: '2026-03-02', business: 'AI-RAN고도화', requester: 'OO연구원', testName: '빔포밍 시험' };
 
 test('buildBaseId default format', () => {
-  assert.equal(L.buildBaseId(base, L.DEFAULT_ID_FORMAT), '2026-AI-RAN고도화-OO연구원-빔포밍 시험');
+  assert.equal(L.buildBaseId(base, OLD), '2026-AI-RAN고도화-OO연구원-빔포밍 시험');
 });
 
 test('buildBaseId skips empty segments', () => {
-  assert.equal(L.buildBaseId({ ...base, requester: '' }, L.DEFAULT_ID_FORMAT), '2026-AI-RAN고도화-빔포밍 시험');
-  assert.equal(L.buildBaseId({ ...base, requester: ' / ' }, L.DEFAULT_ID_FORMAT), '2026-AI-RAN고도화-빔포밍 시험');
+  assert.equal(L.buildBaseId({ ...base, requester: '' }, OLD), '2026-AI-RAN고도화-빔포밍 시험');
+  assert.equal(L.buildBaseId({ ...base, requester: ' / ' }, OLD), '2026-AI-RAN고도화-빔포밍 시험');
 });
 
 test('buildBaseId custom order', () => {
@@ -37,7 +38,7 @@ test('assignDisplayIds suffixes duplicates by createdAt regardless of input orde
   const c = { ...base, id: 'c', createdAt: '2026-01-03T00:00:00Z' };
   const id = '2026-AI-RAN고도화-OO연구원-빔포밍 시험';
   for (const order of [[a, b, c], [c, a, b]]) {
-    const m = L.assignDisplayIds(order, L.DEFAULT_ID_FORMAT);
+    const m = L.assignDisplayIds(order, OLD);
     assert.equal(m.get('a'), id);
     assert.equal(m.get('b'), id + '-2');
     assert.equal(m.get('c'), id + '-3');

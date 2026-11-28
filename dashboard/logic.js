@@ -27,8 +27,34 @@
     { stage: 7, name: '시험결과서(확정본)' },
     { stage: 8, name: '시험성적서' },
   ];
-  const ID_FIELDS = { year: '년도', business: '사업명', requester: '의뢰기관명', testName: '시험명' };
-  const DEFAULT_ID_FORMAT = ['year', 'business', 'requester', 'testName'];
+  const ID_FIELDS = { year: '년도', business: '사업명', businessCode: '사업코드', requester: '의뢰기관명', testName: '시험명' };
+  const DEFAULT_ID_FORMAT = ['year', 'businessCode', 'requester', 'testName'];
+
+  // ---------- 사업(실적 사업) 목록 ----------
+  function normalizeCode(code) {
+    return String(code == null ? '' : code).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  }
+
+  function validateBusiness(list, item) {
+    const name = String(item.name || '').trim();
+    const code = normalizeCode(item.code);
+    if (!name) return '사업명을 입력하세요.';
+    if (!code) return '사업코드를 입력하세요.';
+    const others = (list || []).filter(b => b.id !== item.id);
+    if (others.some(b => normalizeCode(b.code) === code)) return '이미 쓰고 있는 사업코드입니다: ' + code;
+    if (others.some(b => String(b.name).trim() === name)) return '이미 있는 사업명입니다: ' + name;
+    return null;
+  }
+
+  function resolveBusiness(test, list) {
+    const b = test.businessId && (list || []).find(x => x.id === test.businessId);
+    if (b) return { business: b.name, businessCode: b.code };
+    return { business: test.business || '', businessCode: test.businessCode || '' };
+  }
+
+  function businessUsage(tests, id) {
+    return tests.filter(t => t.businessId === id).length;
+  }
 
   function sanitizeSegment(s) {
     return String(s == null ? '' : s).replace(/[\/\\:*?"<>|]/g, '').trim();
@@ -64,7 +90,7 @@
     const f = fields || {};
     const g = f.gates || {};
     return {
-      business: f.business || '', project: f.project || '', requester: f.requester || '',
+      businessId: f.businessId || '', business: f.business || '', businessCode: f.businessCode || '', project: f.project || '', requester: f.requester || '',
       testName: f.testName || '', requestDate: f.requestDate || today,
       stage: 1, done: false,
       gates: { '3': g['3'] || null, '5': g['5'] || null, '8': g['8'] || null },
@@ -180,7 +206,7 @@
   }
 
   const api = {
-    isHttps, linkedDocs,
+    isHttps, linkedDocs, normalizeCode, validateBusiness, resolveBusiness, businessUsage,
     STAGES, FOLDERS, GATES, DEFAULT_DOCS, ID_FIELDS, DEFAULT_ID_FORMAT, UNNAMED,
     sanitizeSegment, buildBaseId, assignDisplayIds, newTest,
     daysBetween, missingDocs, advance, revert, currentDelay, lateHistory,

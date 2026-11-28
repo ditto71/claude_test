@@ -23,7 +23,12 @@ async function open() {
                     delete: async () => { await wait(20); store.delete(id); emit(); } }),
       add: async d => { const id = 't' + store.size; store.set(id, JSON.parse(JSON.stringify(d))); emit(); return { id }; },
     };
-    window.claude = { use: async n => n === 'db' ? { collection: () => coll, doc: () => ({ onSnapshot() {}, set: async () => {} }) } : n === 'user' ? { canEdit: async () => true } : null };
+    let settings = { businesses: [{ id: 'b1', name: 'KOREN R&D 사업', code: 'RNDT' }, { id: 'b2', name: '6G시험검증사업', code: '6GVT' }] };
+    let ssubs = [];
+    const semit = () => ssubs.forEach(f => f({ exists: true, data: () => JSON.parse(JSON.stringify(settings)) }));
+    window.__settings = () => settings;
+    const sdoc = { onSnapshot(fn) { ssubs.push(fn); setTimeout(semit, 5); }, set: async d => { await wait(30); settings = JSON.parse(JSON.stringify(d)); semit(); } };
+    window.claude = { use: async n => n === 'db' ? { collection: () => coll, doc: () => sdoc } : n === 'user' ? { canEdit: async () => true } : null };
     window.__seed = () => { const t = window.TestLogic.newTest({ business: 'B', requester: 'R', testName: 'T' }, '2026-01-01'); store.set('x', t); emit(); };
   });
   await p.goto('file://' + path.join(__dirname, '..', 'index.html') + '#manage');
@@ -65,10 +70,10 @@ test('I2: typing is kept when a snapshot arrives', { skip }, async () => {
 test('I2b: create form keeps typed values across a snapshot', { skip }, async () => {
   const v = await run(async p => {
     await p.click('text=새 시험 등록');
-    await p.fill('#n-testName', '새시험'); await p.click('#n-business'); await p.keyboard.type('사업');
+    await p.fill('#n-testName', '새시험'); await p.click('#n-project'); await p.keyboard.type('사업');
     await p.evaluate(() => window.__emit());
     await p.click('#n-requester'); await p.waitForTimeout(50);
-    return [await p.inputValue('#n-testName'), await p.inputValue('#n-business')];
+    return [await p.inputValue('#n-testName'), await p.inputValue('#n-project')];
   });
   assert.deepEqual(v, ['새시험', '사업']);
 });
@@ -109,4 +114,65 @@ test('summary shows document links for a test', { skip }, async () => {
     return p.$$eval('.prog .doclinks a', as => as.map(a => a.getAttribute('href')));
   });
   assert.deepEqual(hrefs, ['https://drive.google.com/folder', 'https://drive.google.com/doc1']);
+});
+
+async function onSettings(p) { await p.evaluate(() => { location.hash = '#preferences'; }); await p.waitForTimeout(100); }
+
+test('B1: settings lists businesses and adds one with normalized code', { skip }, async () => {
+  const [names, after] = await run(async p => {
+    await onSettings(p);
+    const names = await p.$$eval('.biz-row .biz-name', es => es.map(e => e.value));
+    await p.fill('#b-new-name', '테스트사업'); await p.fill('#b-new-code', 'ts-t');
+    await p.click('text=사업 추가'); await p.waitForTimeout(150);
+    return [names, await p.evaluate(() => window.__settings().businesses.map(b => b.code))];
+  });
+  assert.deepEqual(names, ['KOREN R&D 사업', '6G시험검증사업']);
+  assert.deepEqual(after, ['RNDT', '6GVT', 'TST']);
+});
+
+test('B2: duplicate code is refused with a message', { skip }, async () => {
+  const [msg, n] = await run(async p => {
+    await onSettings(p);
+    await p.fill('#b-new-name', '중복'); await p.fill('#b-new-code', 'rndt');
+    await p.click('text=사업 추가'); await p.waitForTimeout(100);
+    return [await p.textContent('.form-error'), await p.evaluate(() => window.__settings().businesses.length)];
+  });
+  assert.match(msg, /이미 쓰고 있는 사업코드입니다: RNDT/);
+  assert.equal(n, 2);
+});
+
+test('B3: a business used by a test cannot be deleted', { skip }, async () => {
+  const [msg, n] = await run(async p => {
+    await p.evaluate(() => { const t = window.__store.get('x'); t.businessId = 'b1'; window.__emit(); });
+    await onSettings(p);
+    await p.click('.biz-row >> nth=0 >> text=삭제'); await p.waitForTimeout(100);
+    return [await p.textContent('.form-error'), await p.evaluate(() => window.__settings().businesses.length)];
+  });
+  assert.match(msg, /1건/);
+  assert.equal(n, 2);
+});
+
+test('B4: new test picks a business from the list and the ID uses its code', { skip }, async () => {
+  const [opts, t, ids] = await run(async p => {
+    await p.click('text=새 시험 등록');
+    const opts = await p.$$eval('#n-business option', os => os.map(o => o.textContent));
+    await p.selectOption('#n-business', 'b2');
+    await p.fill('#n-requester', 'A연구원'); await p.fill('#n-testName', '빔 시험'); await p.fill('#n-requestDate', '2026-03-02');
+    await p.click('form.panel button[type=submit]'); await p.waitForTimeout(200);
+    const t = await p.evaluate(() => [...window.__store.values()].find(x => x.testName === '빔 시험'));
+    return [opts, t, await p.$$eval('tr.row td.id', es => es.map(e => e.textContent))];
+  });
+  assert.deepEqual(opts.slice(1), ['KOREN R&D 사업 (RNDT)', '6G시험검증사업 (6GVT)']);
+  assert.equal(t.businessId, 'b2');
+  assert.equal(t.businessCode, '6GVT');
+  assert.ok(ids.includes('2026-6GVT-A연구원-빔 시험'), ids.join(','));
+});
+
+test('B5: ID format can switch the business slot to the name', { skip }, async () => {
+  const fmt = await run(async p => {
+    await onSettings(p);
+    await p.selectOption('#id-business-key', 'business'); await p.waitForTimeout(100);
+    return p.evaluate(() => window.__settings().idFormat);
+  });
+  assert.deepEqual(fmt, ['year', 'business', 'requester', 'testName']);
 });
