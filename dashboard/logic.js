@@ -233,6 +233,93 @@
     return JSON.stringify({ format: 'test-dashboard-backup', version: 1, exportedAt, settings, tests }, null, 2);
   }
 
+  // ---------- 가져오기 ----------
+  const DOC_ID = /^[A-Za-z0-9_\-.~:@+]{1,200}$/;
+  const DATE = /^\d{4}-\d{2}-\d{2}$/;
+  const str = v => (v == null ? '' : String(v));
+  const dateOrNull = v => (DATE.test(str(v)) ? str(v) : null);
+
+  function normalizeTest(raw) {
+    const r = raw || {};
+    const stage = Math.min(9, Math.max(1, parseInt(r.stage, 10) || 1));
+    const g = r.gates || {};
+    const completed = {};
+    for (const [k, v] of Object.entries(r.completed || {})) if (/^[1-9]$/.test(k) && DATE.test(str(v))) completed[k] = str(v);
+    const docs = (Array.isArray(r.docs) ? r.docs : []).filter(d => d && typeof d === 'object').map((d, i) => ({
+      id: DOC_ID.test(str(d.id)) ? str(d.id) : 'd' + i,
+      stage: Math.min(9, Math.max(1, parseInt(d.stage, 10) || 1)),
+      name: str(d.name),
+      status: ['none', 'wip', 'stored'].includes(d.status) ? d.status : 'none',
+      url: str(d.url),
+    }));
+    return {
+      id: str(r.id),
+      businessId: str(r.businessId), business: str(r.business), businessCode: str(r.businessCode),
+      project: str(r.project), requester: str(r.requester), testName: str(r.testName),
+      requestDate: dateOrNull(r.requestDate) || '',
+      stage, done: r.done === true,
+      gates: { '3': dateOrNull(g['3']), '5': dateOrNull(g['5']), '8': dateOrNull(g['8']) },
+      completed, delayReason: str(r.delayReason), memo: str(r.memo), driveUrl: str(r.driveUrl), docs,
+      createdAt: str(r.createdAt) || new Date().toISOString(),
+    };
+  }
+
+  function normalizeSettings(raw) {
+    const r = raw || {};
+    const fmt = Array.isArray(r.idFormat) ? r.idFormat.filter(k => k in ID_FIELDS) : [];
+    const businesses = (Array.isArray(r.businesses) ? r.businesses : [])
+      .filter(b => b && DOC_ID.test(str(b.id)) && str(b.name).trim() && normalizeCode(b.code))
+      .map(b => ({ id: str(b.id), name: str(b.name).trim(), code: normalizeCode(b.code) }));
+    return { idFormat: fmt.length ? fmt : DEFAULT_ID_FORMAT.slice(), businesses };
+  }
+
+  function parseBackup(text) {
+    let o;
+    try { o = JSON.parse(text); } catch (e) { return { ok: false, error: '파일을 읽을 수 없습니다. JSON 백업 파일인지 확인하세요.' }; }
+    if (!o || o.format !== 'test-dashboard-backup' || !Array.isArray(o.tests)) return { ok: false, error: '이 현황판에서 저장한 백업 파일이 아닙니다.' };
+    if (o.version !== 1) return { ok: false, error: '지원하지 않는 백업 버전입니다: ' + o.version };
+    const bad = o.tests.find(t => !t || !DOC_ID.test(str(t.id)));
+    if (bad) return { ok: false, error: '시험 ID가 올바르지 않은 항목이 있습니다: ' + str(bad && bad.id) };
+    return { ok: true, backup: { exportedAt: str(o.exportedAt), settings: normalizeSettings(o.settings), tests: o.tests.map(normalizeTest) } };
+  }
+
+  function canonical(v) {
+    if (Array.isArray(v)) return '[' + v.map(canonical).join(',') + ']';
+    if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + canonical(v[k])).join(',') + '}';
+    return JSON.stringify(v);
+  }
+  const strip = t => { const { id, ...rest } = t; return rest; };
+
+  function planImport(current, currentSettings, backup, mode) {
+    const cur = new Map(current.map(t => [t.id, t]));
+    const cs = normalizeSettings(currentSettings);
+    const bs = normalizeSettings(backup.settings);
+    let settings;
+    if (mode === 'replace') settings = bs;
+    else {
+      const byId = new Map(cs.businesses.map(b => [b.id, b]));
+      for (const b of bs.businesses) {
+        const clash = cs.businesses.find(x => x.id !== b.id && x.code === b.code);
+        if (clash) return { error: '백업의 사업코드 ' + b.code + '가 지금 다른 사업("' + clash.name + '")에 쓰이고 있습니다. 설정에서 코드를 맞춘 뒤 다시 가져오세요.' };
+        byId.set(b.id, b);
+      }
+      settings = { idFormat: cs.idFormat, businesses: [...byId.values()] };
+    }
+    const summary = { added: 0, updated: 0, unchanged: 0, deleted: 0 };
+    const writes = [];
+    for (const t of backup.tests) {
+      const old = cur.get(t.id);
+      if (!old) summary.added++;
+      else if (canonical(strip(normalizeTest(old))) === canonical(strip(t))) { summary.unchanged++; continue; }
+      else summary.updated++;
+      writes.push({ id: t.id, data: strip(t) });
+    }
+    const inBackup = new Set(backup.tests.map(t => t.id));
+    const deletes = mode === 'replace' ? current.map(t => t.id).filter(id => !inBackup.has(id)) : [];
+    summary.deleted = deletes.length;
+    return { writes, deletes, settings, summary };
+  }
+
   function completedList(tests) {
     return tests.filter(t => t.done).sort((a, b) =>
       String((b.completed || {})['9'] || '').localeCompare(String((a.completed || {})['9'] || '')) || String(a.id).localeCompare(String(b.id)));
@@ -243,7 +330,7 @@
   }
 
   const api = {
-    isHttps, linkedDocs, completedList, testsToCsv, backupJson, normalizeCode, validateBusiness, resolveBusiness, businessUsage,
+    isHttps, linkedDocs, completedList, testsToCsv, backupJson, parseBackup, normalizeTest, normalizeSettings, planImport, normalizeCode, validateBusiness, resolveBusiness, businessUsage,
     STAGES, FOLDERS, GATES, DEFAULT_DOCS, ID_FIELDS, DEFAULT_ID_FORMAT, UNNAMED,
     sanitizeSegment, buildBaseId, assignDisplayIds, newTest,
     daysBetween, missingDocs, advance, revert, currentDelay, lateHistory,

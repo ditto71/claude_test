@@ -226,3 +226,57 @@ test('E2: declined save shows a message and keeps the page working', { skip }, a
   });
   assert.match(msg, /저장을 취소했습니다/);
 });
+
+const LG = require('../logic.js');
+function backupFile(tests, settings) {
+  return { name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(LG.backupJson(tests, settings, '2026-11-28T10:00:00Z')) };
+}
+const impTest = { ...LG.newTest({ businessId: 'b3', business: '새사업', businessCode: 'NEW', requester: 'Q', testName: '가져온 시험' }, '2026-02-01'), id: 'imp1' };
+const impSettings = { idFormat: LG.DEFAULT_ID_FORMAT, businesses: [{ id: 'b3', name: '새사업', code: 'NEW' }] };
+
+test('IM1: merge import adds tests and businesses, keeps existing', { skip }, async () => {
+  const r = await run(async p => {
+    await onSettings(p);
+    await p.setInputFiles('#import-file', backupFile([impTest], impSettings));
+    await p.waitForTimeout(100);
+    const preview = await p.textContent('.import-preview');
+    await p.click('text=합치기'); await p.waitForTimeout(400);
+    return {
+      preview,
+      ids: await p.evaluate(() => [...window.__store.keys()].sort()),
+      biz: await p.evaluate(() => window.__settings().businesses.map(b => b.code)),
+      msg: await p.textContent('.import-msg'),
+    };
+  });
+  assert.match(r.preview, /시험 1건/);
+  assert.deepEqual(r.ids, ['imp1', 'x']);
+  assert.deepEqual(r.biz, ['RNDT', '6GVT', 'NEW']);
+  assert.match(r.msg, /추가 1/);
+});
+
+test('IM2: replace import asks first, then removes tests not in the backup', { skip }, async () => {
+  const r = await run(async p => {
+    await onSettings(p);
+    await p.setInputFiles('#import-file', backupFile([impTest], impSettings));
+    await p.waitForTimeout(100);
+    await p.click('text=전체 교체');
+    const ask = await p.textContent('.import-confirm');
+    const before = await p.evaluate(() => [...window.__store.keys()].sort());
+    await p.click('.import-confirm button.danger'); await p.waitForTimeout(400);
+    return { ask, before, after: await p.evaluate(() => [...window.__store.keys()].sort()) };
+  });
+  assert.match(r.ask, /1건.*삭제/);
+  assert.deepEqual(r.before, ['x']);
+  assert.deepEqual(r.after, ['imp1']);
+});
+
+test('IM3: a bad file shows an error and writes nothing', { skip }, async () => {
+  const r = await run(async p => {
+    await onSettings(p);
+    await p.setInputFiles('#import-file', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('oops') });
+    await p.waitForTimeout(100);
+    return { msg: await p.textContent('.import-msg'), writes: await p.evaluate(() => window.__writes.length) };
+  });
+  assert.match(r.msg, /읽을 수 없습니다/);
+  assert.equal(r.writes, 0);
+});
