@@ -201,12 +201,17 @@
 
   function isHttps(url) { return /^https:\/\//i.test(String(url || '')); }
 
+  function completedList(tests) {
+    return tests.filter(t => t.done).sort((a, b) =>
+      String((b.completed || {})['9'] || '').localeCompare(String((a.completed || {})['9'] || '')) || String(a.id).localeCompare(String(b.id)));
+  }
+
   function linkedDocs(test) {
     return (test.docs || []).filter(d => isHttps(d.url)).sort((a, b) => a.stage - b.stage);
   }
 
   const api = {
-    isHttps, linkedDocs, normalizeCode, validateBusiness, resolveBusiness, businessUsage,
+    isHttps, linkedDocs, completedList, normalizeCode, validateBusiness, resolveBusiness, businessUsage,
     STAGES, FOLDERS, GATES, DEFAULT_DOCS, ID_FIELDS, DEFAULT_ID_FORMAT, UNNAMED,
     sanitizeSegment, buildBaseId, assignDisplayIds, newTest,
     daysBetween, missingDocs, advance, revert, currentDelay, lateHistory,

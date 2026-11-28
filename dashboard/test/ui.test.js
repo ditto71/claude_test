@@ -176,3 +176,24 @@ test('B5: ID format can switch the business slot to the name', { skip }, async (
   });
   assert.deepEqual(fmt, ['year', 'business', 'requester', 'testName']);
 });
+
+test('C1: summary shows completed tests with dates and document links', { skip }, async () => {
+  const r = await run(async p => {
+    await p.evaluate(() => {
+      const t = window.__store.get('x');
+      t.done = true; t.stage = 9;
+      t.completed = { '8': '2026-11-03', '9': '2026-11-10' };
+      t.docs[0].url = 'https://drive.google.com/doc1';
+      window.__emit();
+      location.hash = '#summary';
+    });
+    await p.waitForTimeout(100);
+    const cells = await p.$$eval('.done-section tbody tr td', es => es.map(e => e.textContent));
+    await p.click('.done-section summary');
+    const hrefs = await p.$$eval('.done-section .doclinks a', as => as.map(a => a.getAttribute('href')));
+    return { cells, hrefs };
+  });
+  assert.ok(r.cells.includes('2026-11-03'), r.cells.join('|'));
+  assert.ok(r.cells.includes('2026-11-10'), r.cells.join('|'));
+  assert.deepEqual(r.hrefs, ['https://drive.google.com/doc1']);
+});

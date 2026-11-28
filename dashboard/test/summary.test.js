@@ -51,3 +51,11 @@ test('linkedDocs returns only https-linked docs in stage order', () => {
   assert.deepEqual(L.linkedDocs(t).map(d => d.id), ['b', 'a']);
   assert.deepEqual(L.linkedDocs({}), []);
 });
+
+test('completedList returns done tests, latest completion first', () => {
+  const a = mk({ id: 'a', done: true, completed: { '9': '2026-10-01' } });
+  const b = mk({ id: 'b', done: true, completed: { '9': '2026-11-20' } });
+  const c = mk({ id: 'c', stage: 4 });
+  const d = mk({ id: 'd', done: true, completed: {} });
+  assert.deepEqual(L.completedList([a, c, d, b]).map(t => t.id), ['b', 'a', 'd']);
+});

@@ -345,6 +345,23 @@ a { color: var(--accent); }
           h('div', { class: 'name' }, h('div', { class: 'id' }, idm.get(t.id)), h('div', { class: 'hint' }, stageLabel(t))),
           stageBar(t), docLinks(t))))): h('div', { class: 'empty' }, '진행 중인 시험이 없습니다.')));
 
+    const doneTests = L.completedList(S.tests);
+    out.push(h('section', { class: 'done-section' },
+      h('h2', {}, '완료된 시험', h('span', { class: 'hint' }, '결과물 정리까지 끝난 시험, 최근 완료 순')),
+      doneTests.length ? h('div', { class: 'scroll' }, h('table', {},
+        h('thead', {}, h('tr', {}, ['고유번호', '사업', '과제', '성적서 발행', '완료일', '늦은 관문', '문서'].map(x => h('th', {}, x)))),
+        h('tbody', {}, doneTests.map(t => {
+          const late = L.lateHistory(t);
+          return h('tr', {},
+            h('td', { class: 'id wrap-text', style: 'min-width:160px' }, idm.get(t.id)),
+            h('td', {}, t.business || L.UNNAMED),
+            h('td', { class: 'wrap-text', style: 'min-width:100px' }, t.project || '—'),
+            h('td', {}, (t.completed || {})['8'] || '—'),
+            h('td', {}, (t.completed || {})['9'] || '—'),
+            h('td', { class: 'wrap-text', style: 'min-width:120px' }, late.length ? late.map(x => h('span', { class: 'chip late', style: 'margin:0 4px 2px 0' }, x.gate.name + ' +' + x.days + '일')) : '—'),
+            h('td', { class: 'wrap-text', style: 'min-width:160px' }, docLinks(t)));
+        })))) : h('div', { class: 'empty' }, '아직 완료된 시험이 없습니다. 9단계 결과물 정리를 마친 시험이 여기에 모입니다.')));
+
     const perf = L.businessPerformance(S.tests, S.perfFrom, S.perfTo);
     out.push(h('section', {},
       h('h2', {}, '사업별 실적',
