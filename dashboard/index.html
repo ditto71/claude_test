@@ -160,7 +160,7 @@ a { color: var(--accent); }
     view: 'summary', groupKey: 'project',
     perfFrom: '', perfTo: '',
     filter: { business: '', project: '', status: '' },
-    selected: null, creating: false, confirmDelete: false, blocked: null,
+    selected: null, creating: false, confirmDelete: false, blocked: null, draft: {},
   };
 
   function localToday() {
@@ -204,19 +204,28 @@ a { color: var(--accent); }
   }
 
   // ---------- 저장 ----------
+  // 저장 대기 중인 로컬 변경은 스냅샷보다 우선한다(오래된 반향이 새 편집을 덮지 않도록)
   const queues = new Map();
+  const local = new Map();
+  let seq = 0;
   function saveTest(test) {
     if (!S.db || !S.canEdit) return;
     const { id, ...data } = test;
+    const mySeq = ++seq;
+    local.set(id, { test, seq: mySeq });
     const i = S.tests.findIndex(t => t.id === id);
     if (i >= 0) S.tests[i] = test;
     const prev = queues.get(id) || Promise.resolve();
-    const next = prev.then(() => S.db.collection('tests').doc(id).set(data)).catch(e => {
-      S.error = '저장하지 못했습니다: ' + (e && e.message || e) + ' — 잠시 후 다시 시도하세요.'; render();
+    const next = prev.then(() => S.db.collection('tests').doc(id).set(data)).then(() => {
+      if (local.get(id) && local.get(id).seq === mySeq) local.delete(id);
+    }, e => {
+      if (local.get(id) && local.get(id).seq === mySeq) local.delete(id);
+      S.error = '저장하지 못했습니다: ' + (e && e.message || e) + ' — 잠시 후 다시 시도하세요.'; requestRender();
     });
     queues.set(id, next);
-    render();
+    requestRender();
   }
+  function current(id) { return S.tests.find(t => t.id === id); }
   async function createTest(fields) {
     const t = L.newTest(fields, TODAY);
     try {
@@ -226,7 +235,11 @@ a { color: var(--accent); }
     render();
   }
   async function deleteTest(id) {
-    try { await S.db.collection('tests').doc(id).delete(); S.selected = null; S.confirmDelete = false; }
+    try {
+      await (queues.get(id) || Promise.resolve());
+      local.delete(id);
+      await S.db.collection('tests').doc(id).delete(); S.selected = null; S.confirmDelete = false;
+    }
     catch (e) { S.error = '삭제하지 못했습니다: ' + (e && e.message || e); }
     render();
   }
@@ -357,12 +370,14 @@ a { color: var(--accent); }
   }
 
   function createForm() {
-    const fld = (id, label, type, req) => h('label', {}, label + (req ? ' *' : ''), h('input', { id, type: type || 'text', required: req, value: type === 'date' && id === 'n-requestDate' ? TODAY : null }));
+    const fld = (id, label, type, req) => h('label', {}, label + (req ? ' *' : ''), h('input', { id, type: type || 'text', required: req,
+      value: id in S.draft ? S.draft[id] : (id === 'n-requestDate' ? TODAY : null), oninput: e => { S.draft[id] = e.target.value; } }));
     return h('form', { class: 'panel', style: 'margin-bottom:12px', onsubmit: e => {
         e.preventDefault();
         const v = id => document.getElementById(id).value.trim();
         createTest({ business: v('n-business'), project: v('n-project'), requester: v('n-requester'), testName: v('n-testName'), requestDate: v('n-requestDate') || TODAY,
           gates: { '3': v('n-g3') || null, '5': v('n-g5') || null, '8': v('n-g8') || null } });
+        S.draft = {};
       } },
       h('h3', {}, '새 시험 등록'),
       h('div', { class: 'fields' },
@@ -370,15 +385,16 @@ a { color: var(--accent); }
         fld('n-testName', '시험명', 'text', true), fld('n-requestDate', '의뢰일', 'date')),
       h('div', { class: 'fields' },
         fld('n-g3', '목표일: 절차서 확정', 'date'), fld('n-g5', '목표일: 시험수행 완료', 'date'), fld('n-g8', '목표일: 성적서 발행', 'date')),
-      h('div', { class: 'toolbar' }, h('button', { class: 'primary', type: 'submit' }, '등록'), h('button', { type: 'button', onclick: () => { S.creating = false; render(); } }, '취소')));
+      h('div', { class: 'toolbar' }, h('button', { class: 'primary', type: 'submit' }, '등록'), h('button', { type: 'button', onclick: () => { S.creating = false; S.draft = {}; render(); } }, '취소')));
   }
 
   function detail(t, displayId) {
     const ro = !S.canEdit;
-    const upd = patch => saveTest({ ...t, ...patch });
+    const cur = () => current(t.id) || t;
+    const upd = patch => { const c = cur(); saveTest({ ...c, ...(typeof patch === 'function' ? patch(c) : patch) }); };
     const input = (key, label, type) => h('label', {}, label, h('input', { id: 'd-' + key, type: type || 'text', value: t[key] || '', disabled: ro, onchange: e => upd({ [key]: e.target.value.trim() }) }));
     const gateInput = g => h('label', {}, '목표일: ' + g.name, h('input', { id: 'd-g' + g.stage, type: 'date', value: (t.gates || {})[g.stage] || '', disabled: ro,
-      onchange: e => upd({ gates: { ...t.gates, [g.stage]: e.target.value || null } }) }));
+      onchange: e => { const v = e.target.value || null; upd(c => ({ gates: { ...c.gates, [g.stage]: v } })); } }));
     const delay = L.currentDelay(t, TODAY);
     const st = statusOf(t);
     const folders = displayId + '/\n' + L.FOLDERS.map(x => '  ' + x).join('\n');
@@ -392,19 +408,20 @@ a { color: var(--accent); }
         h('div', { class: 'sh' }, h('span', {}, n + '. ' + name), gate ? h('small', {}, '관문') : null),
         h('label', {}, '완료일', h('input', { id: 'd-c' + n, type: 'date', value: doneDate || '', disabled: ro || !doneDate,
           title: doneDate ? null : '단계를 넘기면 자동으로 기록됩니다',
-          onchange: e => { if (e.target.value) upd({ completed: { ...t.completed, [n]: e.target.value } }); } })),
+          onchange: e => { const v = e.target.value; if (v) upd(c => ({ completed: { ...c.completed, [n]: v } })); } })),
         docs.map(d => h('div', { class: 'doc' },
           h('span', { class: 'dn' }, safeLink(d.url, d.name) || d.name),
           h('span', {},
-            h('select', { id: 'd-doc-' + d.id, 'aria-label': d.name + ' 상태', disabled: ro, onchange: e => upd({ docs: t.docs.map(x => x.id === d.id ? { ...x, status: e.target.value } : x) }) },
+            h('select', { id: 'd-doc-' + d.id, 'aria-label': d.name + ' 상태', disabled: ro, onchange: e => { const v = e.target.value; upd(c => ({ docs: c.docs.map(x => x.id === d.id ? { ...x, status: v } : x) })); } },
               [['none', '미작성'], ['wip', '작성중'], ['stored', 'Drive 보관']].map(([v, l]) => h('option', { value: v, selected: d.status === v }, l))),
-            ro ? null : h('button', { class: 'x', type: 'button', 'aria-label': d.name + ' 삭제', onclick: () => upd({ docs: t.docs.filter(x => x.id !== d.id) }) }, '×')),
+            ro ? null : h('button', { class: 'x', type: 'button', 'aria-label': d.name + ' 삭제', onclick: () => upd(c => ({ docs: c.docs.filter(x => x.id !== d.id) })) }, '×')),
           ro ? null : h('input', { id: 'd-url-' + d.id, type: 'url', placeholder: 'Drive 링크 (선택)', value: d.url || '',
-            onchange: e => upd({ docs: t.docs.map(x => x.id === d.id ? { ...x, url: e.target.value.trim() } : x) }) }))),
+            onchange: e => { const v = e.target.value.trim(); upd(c => ({ docs: c.docs.map(x => x.id === d.id ? { ...x, url: v } : x) })); } }))),
         ro ? null : h('form', { class: 'adddoc', onsubmit: e => {
             e.preventDefault();
             const inp = e.target.querySelector('input'); const nm = inp.value.trim(); if (!nm) return;
-            upd({ docs: [...(t.docs || []), { id: n + '-' + Date.now().toString(36), stage: n, name: nm, status: 'none', url: '' }] });
+            inp.value = '';
+            upd(c => ({ docs: [...(c.docs || []), { id: n + '-' + Date.now().toString(36), stage: n, name: nm, status: 'none', url: '' }] }));
           } }, h('input', { id: 'd-add-' + n, placeholder: '문서 추가', 'aria-label': n + '단계 문서 추가' }), h('button', { type: 'submit' }, '추가')));
     });
 
@@ -416,9 +433,9 @@ a { color: var(--accent); }
       h('div', { class: 'stagectl' },
         h('span', {}, '현재 단계: ', h('span', { class: 'now' }, stageLabel(t))),
         delay ? h('span', { class: 'chip late' }, delay.gate.name + ' 목표일(' + delay.target + ') ' + delay.days + '일 지남') : null,
-        ro ? null : h('button', { type: 'button', disabled: t.stage === 1 && !t.done, onclick: () => { S.blocked = null; upd(L.revert(t)); } }, '이전 단계로'),
+        ro ? null : h('button', { type: 'button', disabled: t.stage === 1 && !t.done, onclick: () => { S.blocked = null; upd(c => L.revert(c)); } }, '이전 단계로'),
         ro ? null : h('button', { class: 'primary', type: 'button', disabled: t.done, onclick: () => {
-          const r = L.advance(t, TODAY);
+          const r = L.advance(cur(), TODAY);
           if (r.ok) { S.blocked = null; upd(r.test); } else { S.blocked = { id: t.id, missing: r.missing }; render(); }
         } }, t.stage === 9 ? '결과물 정리 완료' : '다음 단계로')),
       S.blocked && S.blocked.id === t.id ? h('div', { class: 'notice', role: 'alert' }, '아직 Drive에 보관되지 않은 문서가 있어 완료할 수 없습니다.',
@@ -467,6 +484,22 @@ a { color: var(--accent); }
     if (focusId) { const el = document.getElementById(focusId); if (el) el.focus({ preventScroll: true }); }
   }
 
+  // 입력 중이거나 마우스를 누른 상태에서는 화면을 다시 그리지 않는다(입력값·클릭 유실 방지)
+  let pointerDown = false, dirty = false;
+  function editing() {
+    const a = document.activeElement;
+    return !!a && app.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
+  }
+  function requestRender() {
+    if (pointerDown || editing()) { dirty = true; return; }
+    dirty = false; render();
+  }
+  function flush() { if (dirty) requestRender(); }
+  document.addEventListener('pointerdown', () => { pointerDown = true; }, true);
+  window.addEventListener('pointerup', () => { pointerDown = false; setTimeout(flush, 0); }, true);
+  window.addEventListener('pointercancel', () => { pointerDown = false; setTimeout(flush, 0); }, true);
+  document.addEventListener('focusout', () => setTimeout(flush, 0));
+
   function route() {
     const v = (location.hash || '').slice(1);
     S.view = ['summary', 'manage', 'preferences'].includes(v) ? v : 'summary';
@@ -487,13 +520,13 @@ a { color: var(--accent); }
     db.collection('tests').onSnapshot(snap => {
       clearTimeout(timer);
       S.loading = false;
-      S.tests = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      S.tests = snap.docs.map(d => local.has(d.id) ? local.get(d.id).test : { id: d.id, ...d.data() });
       if (S.selected && !S.tests.some(t => t.id === S.selected)) S.selected = null;
-      render();
+      requestRender();
     }, e => { clearTimeout(timer); S.loading = false; S.error = '시험 목록을 불러오지 못했습니다: ' + (e && e.message || e); render(); });
     db.doc('settings/main').onSnapshot(snap => {
       const d = snap.exists ? snap.data() : null;
-      if (d && Array.isArray(d.idFormat) && d.idFormat.length) { S.settings = { ...S.settings, idFormat: d.idFormat }; render(); }
+      if (d && Array.isArray(d.idFormat) && d.idFormat.length) { S.settings = { ...S.settings, idFormat: d.idFormat }; requestRender(); }
     }, () => {});
   })();
 })();
