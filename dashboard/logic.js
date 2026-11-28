@@ -75,9 +75,68 @@
     };
   }
 
+  function toUTC(d) {
+    const [y, m, day] = String(d).split('-').map(Number);
+    return Date.UTC(y, m - 1, day);
+  }
+
+  function daysBetween(a, b) {
+    return Math.round((toUTC(b) - toUTC(a)) / 86400000);
+  }
+
+  function missingDocs(test) {
+    return (test.docs || []).filter(d => d.status !== 'stored');
+  }
+
+  function advance(test, today) {
+    if (test.done) return { ok: true, test };
+    if (test.stage === 9) {
+      const missing = missingDocs(test);
+      if (missing.length) return { ok: false, reason: 'missing_docs', missing };
+    }
+    const completed = { ...test.completed, [String(test.stage)]: today };
+    if (test.stage === 9) return { ok: true, test: { ...test, completed, done: true } };
+    return { ok: true, test: { ...test, completed, stage: test.stage + 1 } };
+  }
+
+  function revert(test) {
+    const completed = { ...test.completed };
+    if (test.done) {
+      delete completed['9'];
+      return { ...test, completed, done: false };
+    }
+    if (test.stage <= 1) return { ...test, completed };
+    delete completed[String(test.stage - 1)];
+    return { ...test, completed, stage: test.stage - 1 };
+  }
+
+  function currentDelay(test, today) {
+    if (test.done) return null;
+    const gate = GATES.find(g => !(test.completed || {})[String(g.stage)]);
+    if (!gate) return null;
+    const target = (test.gates || {})[String(gate.stage)];
+    if (!target) return null;
+    const days = daysBetween(target, today);
+    return days > 0 ? { gate, target, days } : null;
+  }
+
+  function lateHistory(test) {
+    const out = [];
+    for (const gate of GATES) {
+      const target = (test.gates || {})[String(gate.stage)];
+      const actual = (test.completed || {})[String(gate.stage)];
+      if (target && actual) {
+        const days = daysBetween(target, actual);
+        if (days > 0) out.push({ gate, target, actual, days });
+      }
+    }
+    return out;
+  }
+
   const api = {
     STAGES, FOLDERS, GATES, DEFAULT_DOCS, ID_FIELDS, DEFAULT_ID_FORMAT,
     sanitizeSegment, buildBaseId, assignDisplayIds, newTest,
+    daysBetween, missingDocs, advance, revert, currentDelay, lateHistory,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.TestLogic = api;
