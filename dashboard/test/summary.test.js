@@ -39,3 +39,15 @@ test('businessPerformance counts issued in inclusive range', () => {
   const r = L.businessPerformance(tests, '2026-11-01', '2026-11-30');
   assert.deepEqual(r, [{ business: 'A', issued: 2, active: 2 }, { business: 'B', issued: 0, active: 1 }]);
 });
+
+test('linkedDocs returns only https-linked docs in stage order', () => {
+  const t = mk();
+  t.docs = [
+    { id: 'a', stage: 5, name: '측정', status: 'stored', url: 'https://drive.google.com/x' },
+    { id: 'b', stage: 2, name: '초안', status: 'wip', url: 'https://drive.google.com/y' },
+    { id: 'c', stage: 3, name: '확정본', status: 'stored', url: 'javascript:alert(1)' },
+    { id: 'd', stage: 1, name: '의뢰서', status: 'none', url: '' },
+  ];
+  assert.deepEqual(L.linkedDocs(t).map(d => d.id), ['b', 'a']);
+  assert.deepEqual(L.linkedDocs({}), []);
+});

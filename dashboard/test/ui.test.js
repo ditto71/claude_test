@@ -93,3 +93,20 @@ test('M1: delete waits for pending save and stays deleted', { skip }, async () =
   });
   assert.equal(has, false);
 });
+
+test('summary shows document links for a test', { skip }, async () => {
+  const hrefs = await run(async p => {
+    await p.evaluate(() => {
+      const t = window.__store.get('x');
+      t.docs[0].url = 'https://drive.google.com/doc1';
+      t.docs[1].url = 'javascript:alert(1)';
+      t.driveUrl = 'https://drive.google.com/folder';
+      window.__emit();
+      location.hash = '#summary';
+    });
+    await p.waitForTimeout(100);
+    await p.click('.prog summary');
+    return p.$$eval('.prog .doclinks a', as => as.map(a => a.getAttribute('href')));
+  });
+  assert.deepEqual(hrefs, ['https://drive.google.com/folder', 'https://drive.google.com/doc1']);
+});

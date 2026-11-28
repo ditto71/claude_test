@@ -77,6 +77,11 @@ td.wrap-text { white-space: normal; min-width: 180px; }
 .cell.cur { background: var(--accent-soft); color: var(--accent); outline: 1.5px solid var(--accent); outline-offset: -1.5px; }
 .cell.cur.late { background: var(--late-soft); color: var(--late); outline-color: var(--late); }
 .cell .dot { position: absolute; top: 2px; right: 2px; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
+.doclinks { grid-column: 1 / -1; font-size: 12.5px; }
+.doclinks summary { cursor: pointer; color: var(--accent); width: fit-content; }
+.doclinks ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.doclinks li { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; min-width: 0; overflow-wrap: anywhere; }
+.doclinks .ds { color: var(--muted); font-family: var(--mono); font-size: 11.5px; min-width: 3.5em; }
 .legend { display: flex; flex-wrap: wrap; gap: 12px; color: var(--muted); font-size: 12px; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 14px; height: 10px; border-radius: 2px; display: inline-block; }
@@ -274,6 +279,21 @@ a { color: var(--accent); }
     return h('div', { class: 'bar', role: 'img', 'aria-label': stageLabel(t) + (delay ? ', 지연 ' + delay.days + '일' : '') }, cells);
   }
 
+  // 요약 화면의 시험별 문서 링크(펼침 상태는 다시 그려도 유지)
+  const openLinks = new Set();
+  function docLinks(t) {
+    const docs = L.linkedDocs(t);
+    const folder = L.isHttps(t.driveUrl);
+    const n = docs.length + (folder ? 1 : 0);
+    if (!n) return h('div', { class: 'doclinks hint' }, '등록된 문서 링크 없음');
+    return h('details', { class: 'doclinks', open: openLinks.has(t.id), ontoggle: e => { e.target.open ? openLinks.add(t.id) : openLinks.delete(t.id); } },
+      h('summary', {}, '문서 링크 ' + n + '건'),
+      h('ul', {},
+        folder ? h('li', {}, h('span', { class: 'ds' }, '폴더'), safeLink(t.driveUrl, 'Drive 폴더')) : null,
+        docs.map(d => h('li', {}, h('span', { class: 'ds' }, d.stage + '단계'), safeLink(d.url, d.name),
+          d.status === 'stored' ? null : h('span', { class: 'chip' }, d.status === 'wip' ? '작성중' : '미작성')))));
+  }
+
   // ---------- 보고용 요약 ----------
   function viewSummary() {
     const sum = L.summarize(S.tests, TODAY);
@@ -317,7 +337,7 @@ a { color: var(--accent); }
         h('h3', {}, g.name + ' · ' + g.tests.length + '건'),
         g.tests.map(t => h('div', { class: 'prog' },
           h('div', { class: 'name' }, h('div', { class: 'id' }, idm.get(t.id)), h('div', { class: 'hint' }, stageLabel(t))),
-          stageBar(t))))) : h('div', { class: 'empty' }, '진행 중인 시험이 없습니다.')));
+          stageBar(t), docLinks(t))))): h('div', { class: 'empty' }, '진행 중인 시험이 없습니다.')));
 
     const perf = L.businessPerformance(S.tests, S.perfFrom, S.perfTo);
     out.push(h('section', {},

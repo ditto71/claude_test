@@ -173,7 +173,14 @@
     }));
   }
 
+  function isHttps(url) { return /^https:\/\//i.test(String(url || '')); }
+
+  function linkedDocs(test) {
+    return (test.docs || []).filter(d => isHttps(d.url)).sort((a, b) => a.stage - b.stage);
+  }
+
   const api = {
+    isHttps, linkedDocs,
     STAGES, FOLDERS, GATES, DEFAULT_DOCS, ID_FIELDS, DEFAULT_ID_FORMAT, UNNAMED,
     sanitizeSegment, buildBaseId, assignDisplayIds, newTest,
     daysBetween, missingDocs, advance, revert, currentDelay, lateHistory,
