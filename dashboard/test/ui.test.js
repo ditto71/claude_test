@@ -389,3 +389,71 @@ test('N5: an older test shows the approval and notice number fields', { skip }, 
   assert.equal(r.approvalField, true);
   assert.equal(r.noticeField, true);
 });
+
+async function toSummary(p, mutate) {
+  await p.evaluate(m => { const t = window.__store.get('x'); if (m) Object.assign(t, m); window.__emit(); location.hash = '#summary'; }, mutate || null);
+  await p.waitForTimeout(120);
+}
+
+test('P1: clicking a test on the summary opens an editor popup that saves', { skip }, async () => {
+  const r = await run(async p => {
+    await toSummary(p);
+    await p.click('.prog');
+    await p.waitForTimeout(80);
+    const open = !!(await p.$('.modal [role="dialog"] #d-memo, .modal#test-modal #d-memo, [role="dialog"] #d-memo'));
+    await p.fill('[role="dialog"] #d-memo', '팝업 메모'); await p.focus('[role="dialog"] #d-delayReason'); await p.waitForTimeout(250);
+    return { open, memo: await p.evaluate(() => window.__store.get('x').memo), hash: await p.evaluate(() => location.hash) };
+  });
+  assert.equal(r.open, true);
+  assert.equal(r.memo, '팝업 메모');
+  assert.equal(r.hash, '#summary');
+});
+
+test('P2: delayed and completed rows open the popup; Escape and the close button close it', { skip }, async () => {
+  const r = await run(async p => {
+    await toSummary(p, { stage: 2, gates: { '3': '2026-01-05', '5': null, '8': null } });
+    await p.click('.delayed-row');
+    const a = !!(await p.$('[role="dialog"]'));
+    await p.keyboard.press('Escape'); await p.waitForTimeout(60);
+    const b = !!(await p.$('[role="dialog"]'));
+    await toSummary(p, { done: true, stage: 9, completed: { '8': '2026-11-03', '9': '2026-11-10' } });
+    await p.click('.done-row');
+    const c = !!(await p.$('[role="dialog"]'));
+    await p.click('[role="dialog"] .modal-close'); await p.waitForTimeout(60);
+    const d = !!(await p.$('[role="dialog"]'));
+    return [a, b, c, d];
+  });
+  assert.deepEqual(r, [true, false, true, false]);
+});
+
+test('P3: the document-links toggle inside a card does not open the popup', { skip }, async () => {
+  const opened = await run(async p => {
+    await p.evaluate(() => { const t = window.__store.get('x'); t.driveUrl = 'https://drive.google.com/f'; });
+    await toSummary(p);
+    await p.click('.prog .doclinks summary'); await p.waitForTimeout(60);
+    return !!(await p.$('[role="dialog"]'));
+  });
+  assert.equal(opened, false);
+});
+
+test('P4: advancing a stage in the popup updates the summary behind it', { skip }, async () => {
+  const label = await run(async p => {
+    await toSummary(p);
+    await p.click('.prog');
+    await p.click('[role="dialog"] >> text=다음 단계로'); await p.waitForTimeout(250);
+    await p.keyboard.press('Escape'); await p.waitForTimeout(80);
+    return p.textContent('.prog .name');
+  });
+  assert.match(label, /2\. 시험절차서 개발/);
+});
+
+test('P5: deleting from the popup closes it', { skip }, async () => {
+  const r = await run(async p => {
+    await toSummary(p);
+    await p.click('.prog');
+    await p.click('[role="dialog"] >> text=시험 삭제');
+    await p.click('[role="dialog"] .confirm button.danger'); await p.waitForTimeout(300);
+    return { dialog: !!(await p.$('[role="dialog"]')), has: await p.evaluate(() => window.__store.has('x')) };
+  });
+  assert.deepEqual(r, { dialog: false, has: false });
+});

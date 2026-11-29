@@ -13,6 +13,7 @@
   --font: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
   --r: 6px;
+  --scrim: rgba(8, 15, 28, 0.55);
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #0f161b; --surface: #162028; --sunken: #1d2a33; --line: #2c3b46;
@@ -102,6 +103,17 @@ label > input, label > select { color: var(--fg); width: 100%; }
 .docnum { grid-column: 1 / -1; display: grid; gap: 2px; }
 .docnum input { font-size: 12px; padding: 4px 6px; width: 100%; }
 .num-dup { color: var(--late); font-size: 11.5px; }
+.modal { position: fixed; inset: 0; z-index: 30; background: var(--scrim); overflow-y: auto; display: grid; justify-items: center; align-items: start;
+  padding: max(16px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
+.modal-box { width: min(1040px, 100%); background: var(--bg); border-radius: var(--r); box-shadow: 0 20px 50px rgba(0,0,0,.3); min-width: 0; }
+.modal-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--surface); border-bottom: 1px solid var(--line); border-radius: var(--r) var(--r) 0 0; }
+.modal-head h2 { margin: 0; font-size: 17.5px; font-weight: 600; flex: 1; min-width: 0; }
+.modal-body { padding: 14px; }
+.modal-body .panel { border: 0; }
+body.modal-open { overflow: hidden; }
+.clickable { cursor: pointer; }
+.prog.clickable:hover, .prog.clickable:focus-visible { border-color: var(--accent); }
+tr.clickable:hover td { background: var(--sunken); }
 .import-drop { border: 1px dashed var(--line); border-radius: var(--r); padding: 10px; }
 .import-paste summary { cursor: pointer; color: var(--accent); width: fit-content; }
 .row { cursor: pointer; }
@@ -240,7 +252,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
     view: 'summary', groupKey: 'project',
     perfFrom: '', perfTo: '',
     filter: { business: '', project: '', status: '', q: '' },
-    selected: null, creating: false, confirmDelete: false, blocked: null, draft: {},
+    selected: null, modal: null, creating: false, confirmDelete: false, blocked: null, draft: {},
   };
 
   function localToday() {
@@ -318,7 +330,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
     try {
       await (queues.get(id) || Promise.resolve());
       local.delete(id);
-      await S.db.collection('tests').doc(id).delete(); S.selected = null; S.confirmDelete = false;
+      await S.db.collection('tests').doc(id).delete(); S.selected = null; S.modal = null; S.confirmDelete = false;
     }
     catch (e) { S.error = '삭제하지 못했습니다: ' + (e && e.message || e); }
     render();
@@ -376,6 +388,38 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
           d.status === 'stored' ? null : h('span', { class: 'chip' }, d.status === 'wip' ? '작성중' : '미작성')))));
   }
 
+  // ---------- 요약 화면에서 여는 시험 편집 팝업 ----------
+  let modalReturn = null;
+  function openModal(id) {
+    modalReturn = document.activeElement;
+    S.modal = id; S.confirmDelete = false; S.blocked = null;
+    render();
+    const c = document.getElementById('modal-close'); if (c) c.focus({ preventScroll: true });
+  }
+  function closeModal() {
+    if (!S.modal) return;
+    S.modal = null; S.confirmDelete = false; S.blocked = null;
+    render();
+    if (modalReturn && document.body.contains(modalReturn)) modalReturn.focus({ preventScroll: true });
+  }
+  function openProps(id) {
+    return {
+      tabindex: '0', title: '눌러서 시험 현황 수정',
+      onclick: e => { if (e.target.closest('a, summary, details, button, input, select, textarea')) return; openModal(id); },
+      onkeydown: e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); openModal(id); } },
+    };
+  }
+  function modalView() {
+    const t = S.tests.find(x => x.id === S.modal);
+    if (!t) { S.modal = null; return null; }
+    const id = ids().get(t.id);
+    return h('div', { class: 'modal', onclick: e => { if (e.target === e.currentTarget) closeModal(); } },
+      h('div', { class: 'modal-box', role: 'dialog', 'aria-modal': 'true', 'aria-label': '시험 현황 수정' },
+        h('div', { class: 'modal-head' }, h('h2', {}, '시험 현황 수정'), h('button', { type: 'button', id: 'modal-close', class: 'modal-close', onclick: closeModal }, '닫기')),
+        h('div', { class: 'modal-body' }, detail(t, id))));
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.modal) { e.preventDefault(); closeModal(); } });
+
   // ---------- 보고용 요약 ----------
   function viewSummary() {
     const sum = L.summarize(S.tests, TODAY);
@@ -393,7 +437,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
       h('h2', {}, '지연 시험', h('span', { class: 'hint' }, '다음 관문의 목표일이 지난 시험, 지연일이 큰 순')),
       late.length ? h('div', { class: 'scroll' }, h('table', {},
         h('thead', {}, h('tr', {}, ['고유번호', '과제', '멈춘 단계', '넘긴 관문(목표일)', '지연', '사유'].map(x => h('th', { class: x === '지연' ? 'num' : null }, x)))),
-        h('tbody', {}, late.map(({ test: t, delay: d }) => h('tr', {},
+        h('tbody', {}, late.map(({ test: t, delay: d }) => h('tr', { class: 'delayed-row clickable', ...openProps(t.id) },
           h('td', { class: 'id wrap-text', style: 'min-width:160px' }, idm.get(t.id)),
           h('td', {}, t.project || L.UNNAMED),
           h('td', {}, stageLabel(t)),
@@ -417,7 +461,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
         h('span', {}, h('i', { style: 'background:var(--warn);width:8px;height:8px;border-radius:50%' }), '목표일보다 늦게 완료')),
       groups.length ? groups.map(g => h('div', { class: 'group' },
         h('h3', {}, g.name + ' · ' + g.tests.length + '건'),
-        g.tests.map(t => h('div', { class: 'prog' },
+        g.tests.map(t => h('div', { class: 'prog clickable', ...openProps(t.id) },
           h('div', { class: 'name' }, h('div', { class: 'id' }, idm.get(t.id)), h('div', { class: 'hint' }, stageLabel(t))),
           stageBar(t), docLinks(t))))): h('div', { class: 'empty' }, '진행 중인 시험이 없습니다.')));
 
@@ -428,7 +472,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
         h('thead', {}, h('tr', {}, ['고유번호', '사업', '과제', '성적서 번호', '성적서 발행', '완료일', '늦은 관문', '문서'].map(x => h('th', {}, x)))),
         h('tbody', {}, doneTests.map(t => {
           const late = L.lateHistory(t);
-          return h('tr', {},
+          return h('tr', { class: 'done-row clickable', ...openProps(t.id) },
             h('td', { class: 'id wrap-text', style: 'min-width:160px' }, idm.get(t.id)),
             h('td', {}, t.business || L.UNNAMED),
             h('td', { class: 'wrap-text', style: 'min-width:100px' }, t.project || '—'),
@@ -768,6 +812,10 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
     if (S.error) kids.push(h('div', { class: 'banner', role: 'alert' }, S.error, ' ', h('button', { type: 'button', onclick: () => { S.error = ''; render(); } }, '닫기')));
     if (S.db && !S.canEdit && !S.loading) kids.push(h('div', { class: 'banner' }, '읽기 전용으로 보고 있습니다.'));
     kids.push(...(S.view === 'manage' ? viewManage() : S.view === 'preferences' ? viewPreferences() : viewSummary()));
+    if (S.modal && S.view === 'manage') S.modal = null;
+    const mv = S.modal ? modalView() : null;
+    if (mv) kids.push(mv);
+    document.body.classList.toggle('modal-open', !!S.modal);
     app.replaceChildren(...kids);
     if (focusId) {
       const el = document.getElementById(focusId);
