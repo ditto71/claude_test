@@ -227,7 +227,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
     <h1>시험검증 현황판</h1>
     <span class="today" id="today"></span>
     <nav aria-label="화면">
-      <a href="#summary" data-view="summary">보고용 요약</a>
+      <a href="#summary" data-view="summary">현황요약</a>
       <a href="#manage" data-view="manage">시험 관리</a>
       <a href="#preferences" data-view="preferences">설정</a>
     </nav>
@@ -420,7 +420,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
   }
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.modal) { e.preventDefault(); closeModal(); } });
 
-  // ---------- 보고용 요약 ----------
+  // ---------- 현황요약 ----------
   function viewSummary() {
     const sum = L.summarize(S.tests, TODAY);
     const idm = ids();
