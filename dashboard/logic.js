@@ -182,6 +182,24 @@
     return { ok: true, test: { ...test, completed, stage: test.stage + 1 } };
   }
 
+  // 단계 n의 실제 완료일을 직접 넣는다. 지난 단계면 날짜만, 현재·이후 단계면 그 단계까지 진행한다.
+  function completeThrough(test, n, date) {
+    if (!date) return { ok: true, test };
+    const completed = { ...test.completed };
+    if (test.done || n < test.stage) {
+      completed[String(n)] = date;
+      return { ok: true, test: { ...test, completed } };
+    }
+    if (n === 9) {
+      const missing = missingDocs(test);
+      if (missing.length) return { ok: false, reason: 'missing_docs', missing };
+    }
+    for (let k = test.stage; k < n; k++) if (!completed[String(k)]) completed[String(k)] = date;
+    completed[String(n)] = date;
+    if (n === 9) return { ok: true, test: { ...test, completed, stage: 9, done: true } };
+    return { ok: true, test: { ...test, completed, stage: n + 1 } };
+  }
+
   function revert(test) {
     const completed = { ...test.completed };
     if (test.done) {
@@ -395,7 +413,7 @@
     isHttps, linkedDocs, completedList, testsToCsv, backupJson, parseBackup, normalizeTest, normalizeSettings, planImport, normalizeCode, validateBusiness, resolveBusiness, businessUsage,
     STAGES, FOLDERS, GATES, DEFAULT_DOCS, ID_FIELDS, DEFAULT_ID_FORMAT, UNNAMED,
     sanitizeSegment, buildBaseId, assignDisplayIds, newTest,
-    daysBetween, missingDocs, advance, revert, currentDelay, lateHistory,
+    daysBetween, missingDocs, advance, completeThrough, revert, currentDelay, lateHistory,
     summarize, delayedList, groupBy, businessPerformance,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

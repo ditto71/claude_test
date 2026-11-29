@@ -457,3 +457,36 @@ test('P5: deleting from the popup closes it', { skip }, async () => {
   });
   assert.deepEqual(r, { dialog: false, has: false });
 });
+
+test('D1: an empty completion date can be picked and moves the test forward', { skip }, async () => {
+  const r = await run(async p => {
+    const enabled = await p.isEnabled('#d-c4');
+    await p.fill('#d-c4', '2026-02-10'); await p.focus('#d-memo'); await p.waitForTimeout(250);
+    const t = await p.evaluate(() => window.__store.get('x'));
+    return { enabled, stage: t.stage, completed: t.completed };
+  });
+  assert.equal(r.enabled, true);
+  assert.equal(r.stage, 5);
+  assert.deepEqual(r.completed, { '1': '2026-02-10', '2': '2026-02-10', '3': '2026-02-10', '4': '2026-02-10' });
+});
+
+test('D2: picking a stage 9 date with unstored documents shows the blocking notice', { skip }, async () => {
+  const r = await run(async p => {
+    await p.fill('#d-c9', '2026-05-01'); await p.focus('#d-memo'); await p.waitForTimeout(250);
+    return { notice: await p.textContent('.notice'), done: await p.evaluate(() => window.__store.get('x').done) };
+  });
+  assert.match(r.notice, /보관되지 않은 문서/);
+  assert.equal(r.done, false);
+});
+
+test('D3: the current stage label updates right after picking a date, while the date field keeps focus', { skip }, async () => {
+  const r = await run(async p => {
+    await p.click('#d-c3');
+    await p.fill('#d-c3', '2026-02-10');
+    await p.dispatchEvent('#d-c3', 'change');
+    await p.waitForTimeout(150);
+    return { label: await p.textContent('.stagectl .now'), focus: await p.evaluate(() => document.activeElement && document.activeElement.id) };
+  });
+  assert.match(r.label, /4\. 시험계획 승인/);
+  assert.equal(r.focus, 'd-c3');
+});

@@ -590,9 +590,14 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
       const doneDate = (t.completed || {})[n];
       return h('div', { class: 'stage' + (!t.done && t.stage === n ? ' is-cur' : '') },
         h('div', { class: 'sh' }, h('span', {}, n + '. ' + name), gate ? h('small', {}, '관문') : null),
-        h('label', {}, '완료일', h('input', { id: 'd-c' + n, type: 'date', value: doneDate || '', disabled: ro || !doneDate,
-          title: doneDate ? null : '단계를 넘기면 자동으로 기록됩니다',
-          onchange: e => { const v = e.target.value; if (v) upd(c => ({ completed: { ...c.completed, [n]: v } })); } })),
+        h('label', {}, '완료일', h('input', { id: 'd-c' + n, type: 'date', value: doneDate || '', disabled: ro,
+          title: doneDate || t.done || n < t.stage ? null : '날짜를 넣으면 이 단계까지 완료한 것으로 처리합니다',
+          onchange: e => {
+            const v = e.target.value; if (!v) return;
+            const r = L.completeThrough(cur(), n, v);
+            // 단계가 바뀌므로 입력칸에 커서가 있어도 바로 다시 그린다
+            if (r.ok) { S.blocked = null; upd(r.test); render(); } else { S.blocked = { id: t.id, missing: r.missing }; render(); }
+          } })),
         docs.map(d => h('div', { class: 'doc' },
           h('span', { class: 'dn' }, safeLink(d.url, d.name) || d.name),
           h('span', {},

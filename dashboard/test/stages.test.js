@@ -92,3 +92,46 @@ test('daysBetween crosses month end', () => {
   assert.equal(L.daysBetween('2026-02-28', '2026-03-01'), 1);
   assert.equal(L.daysBetween('2026-03-10', '2026-03-01'), -9);
 });
+
+test('completeThrough on a past stage only records the date', () => {
+  const t = mk({ stage: 4, completed: { '1': '2026-01-02', '3': '2026-01-20' } });
+  const r = L.completeThrough(t, 2, '2026-01-10');
+  assert.equal(r.ok, true);
+  assert.equal(r.test.stage, 4);
+  assert.deepEqual(r.test.completed, { '1': '2026-01-02', '2': '2026-01-10', '3': '2026-01-20' });
+  assert.deepEqual(t.completed, { '1': '2026-01-02', '3': '2026-01-20' });
+});
+
+test('completeThrough on a later stage moves the test forward and fills gaps', () => {
+  const t = mk({ stage: 2, completed: { '1': '2026-01-02' }, gates: { '3': '2026-02-01', '5': null, '8': null } });
+  const r = L.completeThrough(t, 4, '2026-02-10');
+  assert.equal(r.ok, true);
+  assert.equal(r.test.stage, 5);
+  assert.deepEqual(r.test.completed, { '1': '2026-01-02', '2': '2026-02-10', '3': '2026-02-10', '4': '2026-02-10' });
+  assert.equal(L.currentDelay(r.test, '2026-02-11'), null);
+  assert.equal(L.lateHistory(r.test)[0].days, 9);
+});
+
+test('completeThrough on the current stage acts like advancing', () => {
+  const r = L.completeThrough(mk({ stage: 3, completed: { '1': 'a', '2': 'b' } }), 3, '2026-03-01');
+  assert.equal(r.test.stage, 4);
+  assert.equal(r.test.completed['3'], '2026-03-01');
+});
+
+test('completeThrough to stage 9 needs all documents stored', () => {
+  const t = mk({ stage: 7 });
+  const blocked = L.completeThrough(t, 9, '2026-05-01');
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.reason, 'missing_docs');
+  const ready = { ...t, docs: t.docs.map(d => ({ ...d, status: 'stored' })) };
+  const r = L.completeThrough(ready, 9, '2026-05-01');
+  assert.equal(r.ok, true);
+  assert.equal(r.test.done, true);
+  assert.equal(r.test.stage, 9);
+  assert.deepEqual(Object.keys(r.test.completed).sort(), ['7', '8', '9']);
+});
+
+test('completeThrough ignores an empty date', () => {
+  const t = mk({ stage: 2 });
+  assert.equal(L.completeThrough(t, 5, '').test, t);
+});
