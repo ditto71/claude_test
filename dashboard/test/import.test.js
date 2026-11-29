@@ -66,3 +66,14 @@ test('planImport merge refuses a business code clash under a different id', () =
   const p = L.planImport([], { businesses: biz }, { tests: [], settings: { businesses: [{ id: 'zz', name: '다른 사업', code: 'rndt' }] } }, 'merge');
   assert.match(p.error, /RNDT/);
 });
+
+test('parseBackup brings older backups up to the current document list', () => {
+  const old = mkT('a');
+  old.docs = old.docs.filter(d => d.kind !== 'notice').map(d => { const { kind, ...r } = d; return d.id === '4-4' ? { ...r, name: '승인 문서' } : r; });
+  const r = L.parseBackup(backupOf([old], { businesses: [] }));
+  const docs = r.backup.tests[0].docs;
+  assert.equal(docs.find(d => d.id === '4-4').name, '시험계획승인기안문');
+  assert.equal(docs.filter(d => d.kind === 'notice').length, 1);
+  const p = L.planImport([L.migrateDocs(old)], { businesses: [] }, r.backup, 'merge');
+  assert.equal(p.summary.unchanged, 1);
+});

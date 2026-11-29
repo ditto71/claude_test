@@ -368,3 +368,24 @@ test('N4: completed table shows the certificate number', { skip }, async () => {
   assert.match(text, /성적서 번호/);
   assert.match(text, /CERT-7/);
 });
+
+test('N5: an older test shows the approval and notice number fields', { skip }, async () => {
+  const r = await run(async p => {
+    await p.evaluate(() => {
+      const t = window.__store.get('x');
+      t.docs = t.docs.filter(d => d.kind !== 'notice').map(d => { const { kind, ...rest } = d; return d.id === '4-4' ? { ...rest, name: '승인 문서' } : rest; });
+      window.__emit();
+    });
+    await p.waitForTimeout(150);
+    const stage4 = await p.textContent('.stage:nth-child(4)');
+    const stage8 = await p.textContent('.stage:nth-child(8)');
+    const approvalField = !!(await p.$('#d-num-4-4'));
+    const noticeField = !!(await p.$('.stage:nth-child(8) [aria-label="성적서발행공문 문서번호"]'));
+    return { stage4, stage8, approvalField, noticeField };
+  });
+  assert.match(r.stage4, /시험계획승인기안문/);
+  assert.doesNotMatch(r.stage4, /승인 문서/);
+  assert.match(r.stage8, /성적서발행공문/);
+  assert.equal(r.approvalField, true);
+  assert.equal(r.noticeField, true);
+});

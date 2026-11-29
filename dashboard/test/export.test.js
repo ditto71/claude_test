@@ -35,7 +35,7 @@ test('CSV row values: stage, status, completion dates, docs stored count', () =>
   assert.ok(lines[1].startsWith('ID1,KOREN R&D 사업,RNDT,'));
   assert.ok(lines[1].includes(',4. 시험계획 승인,진행 중,'));
   assert.ok(lines[1].includes(',2026-04-03,'));
-  assert.ok(lines[1].includes(',3/10,'));
+  assert.ok(lines[1].includes(',3/11,'));
 });
 
 test('CSV marks delayed and done status', () => {

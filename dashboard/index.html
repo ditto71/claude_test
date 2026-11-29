@@ -324,7 +324,8 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
     render();
   }
   // 시험의 사업명·코드는 설정의 사업 목록을 따른다(목록에서 이름·코드를 바꾸면 모든 시험에 반영)
-  function withBiz(t) { return { ...t, ...L.resolveBusiness(t, S.settings.businesses) }; }
+  // 불러온 시험은 지금 문서 기본값(번호 문서 종류·이름)에 맞추고, 사업명·코드는 설정 목록을 따른다
+  function withBiz(t) { const m = L.migrateDocs(t); return { ...m, ...L.resolveBusiness(m, S.settings.businesses) }; }
   function bizById(id) { return S.settings.businesses.find(b => b.id === id); }
   function bizLabel(b) { return b.name + ' (' + b.code + ')'; }
   async function saveSettings() {

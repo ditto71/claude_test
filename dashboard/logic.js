@@ -15,34 +15,55 @@
     { stage: 5, name: '시험수행 완료' },
     { stage: 8, name: '성적서 발행' },
   ];
+  // 순서를 바꾸지 말 것: 문서 id(단계-순번)가 이 순번을 쓴다. 새 문서는 끝에 추가한다.
   const DEFAULT_DOCS = [
-    { stage: 1, name: '시험의뢰서' },
+    { stage: 1, name: '시험의뢰서', kind: 'request' },
     { stage: 2, name: '절차서 초안' },
-    { stage: 3, name: '시험절차서(확정본)' },
+    { stage: 3, name: '시험절차서(확정본)', kind: 'procedure' },
     { stage: 4, name: '시험계획서' },
-    { stage: 4, name: '승인 문서' },
+    { stage: 4, name: '시험계획승인기안문', kind: 'approval' },
     { stage: 5, name: '측정 데이터/로그' },
     { stage: 5, name: '시험 사진' },
     { stage: 6, name: '결과서 초안, 검토 의견' },
-    { stage: 7, name: '시험결과서(확정본)' },
-    { stage: 8, name: '시험성적서' },
+    { stage: 7, name: '시험결과서(확정본)', kind: 'result' },
+    { stage: 8, name: '시험성적서', kind: 'certificate' },
+    { stage: 8, name: '성적서발행공문', kind: 'notice' },
   ];
   // 공통 엑셀(번호 대장)에서 받은 번호를 기록하는 문서
-  const NUMBERED_DOCS = [
-    { key: 'request', stage: 1, name: '시험의뢰서', label: '의뢰서 번호' },
-    { key: 'procedure', stage: 3, name: '시험절차서(확정본)', label: '절차서 번호' },
-    { key: 'result', stage: 7, name: '시험결과서(확정본)', label: '결과서 번호' },
-    { key: 'certificate', stage: 8, name: '시험성적서', label: '성적서 번호' },
-  ];
-  function numberedOf(doc) { return NUMBERED_DOCS.find(n => n.stage === doc.stage && n.name === doc.name) || null; }
-  function isNumberedDoc(doc) { return !!numberedOf(doc); }
+  const NUMBER_LABELS = { request: '의뢰서 번호', procedure: '절차서 번호', approval: '승인기안문 번호', result: '결과서 번호', certificate: '성적서 번호', notice: '발행공문 번호' };
+  const NUMBERED_DOCS = DEFAULT_DOCS.filter(d => d.kind).map(d => ({ key: d.kind, stage: d.stage, name: d.name, label: NUMBER_LABELS[d.kind] }));
+  // 예전 이름(종류 표시 없이 저장된 문서)
+  const LEGACY_NAMES = { approval: ['승인 문서'] };
+  function kindOf(doc) {
+    if (doc.kind && NUMBER_LABELS[doc.kind]) return doc.kind;
+    const n = NUMBERED_DOCS.find(x => x.stage === doc.stage && (x.name === doc.name || (LEGACY_NAMES[x.key] || []).includes(doc.name)));
+    return n ? n.key : '';
+  }
+  function isNumberedDoc(doc) { return !!kindOf(doc); }
   function docNumbers(test) {
     const out = {};
     for (const n of NUMBERED_DOCS) {
-      const d = (test.docs || []).find(x => x.stage === n.stage && x.name === n.name);
+      const d = (test.docs || []).find(x => kindOf(x) === n.key);
       out[n.key] = d && d.number ? String(d.number) : '';
     }
     return out;
+  }
+  // 예전 시험의 문서 목록을 지금 기본값에 맞춘다: 종류 표시, 옛 이름 변경, 빠진 번호 문서 추가
+  function migrateDocs(test) {
+    const docs = (test.docs || []).map(d => {
+      const k = kindOf(d);
+      if (!k) return d;
+      const legacy = (LEGACY_NAMES[k] || []).includes(d.name);
+      return { ...d, kind: k, name: legacy ? NUMBERED_DOCS.find(n => n.key === k).name : d.name };
+    });
+    DEFAULT_DOCS.forEach((dd, i) => {
+      if (dd.kind && !docs.some(d => d.kind === dd.kind)) {
+        let id = dd.stage + '-' + i;
+        if (docs.some(d => d.id === id)) id = dd.kind;
+        docs.push({ id, stage: dd.stage, name: dd.name, status: 'none', url: '', number: '', kind: dd.kind });
+      }
+    });
+    return { ...test, docs };
   }
   const numKey = v => String(v == null ? '' : v).trim().toUpperCase();
   function findDuplicateNumber(tests, testId, docId, number) {
@@ -132,7 +153,7 @@
       gates: { '3': g['3'] || null, '5': g['5'] || null, '8': g['8'] || null },
       completed: {},
       delayReason: '', memo: '', driveUrl: '',
-      docs: DEFAULT_DOCS.map((d, i) => ({ id: d.stage + '-' + i, stage: d.stage, name: d.name, status: 'none', url: '', number: '' })),
+      docs: DEFAULT_DOCS.map((d, i) => ({ id: d.stage + '-' + i, stage: d.stage, name: d.name, status: 'none', url: '', number: '', ...(d.kind ? { kind: d.kind } : {}) })),
       createdAt: new Date().toISOString(),
     };
   }
@@ -290,6 +311,7 @@
       status: ['none', 'wip', 'stored'].includes(d.status) ? d.status : 'none',
       url: str(d.url),
       number: str(d.number).trim(),
+      ...(NUMBER_LABELS[d.kind] ? { kind: d.kind } : {}),
     }));
     return {
       id: str(r.id),
@@ -319,7 +341,7 @@
     if (o.version !== 1) return { ok: false, error: '지원하지 않는 백업 버전입니다: ' + o.version };
     const bad = o.tests.find(t => !t || !DOC_ID.test(str(t.id)));
     if (bad) return { ok: false, error: '시험 ID가 올바르지 않은 항목이 있습니다: ' + str(bad && bad.id) };
-    return { ok: true, backup: { exportedAt: str(o.exportedAt), settings: normalizeSettings(o.settings), tests: o.tests.map(normalizeTest) } };
+    return { ok: true, backup: { exportedAt: str(o.exportedAt), settings: normalizeSettings(o.settings), tests: o.tests.map(t => normalizeTest(migrateDocs(t))) } };
   }
 
   function canonical(v) {
@@ -369,7 +391,7 @@
   }
 
   const api = {
-    NUMBERED_DOCS, isNumberedDoc, docNumbers, findDuplicateNumber, matchesSearch,
+    NUMBERED_DOCS, isNumberedDoc, docNumbers, migrateDocs, findDuplicateNumber, matchesSearch,
     isHttps, linkedDocs, completedList, testsToCsv, backupJson, parseBackup, normalizeTest, normalizeSettings, planImport, normalizeCode, validateBusiness, resolveBusiness, businessUsage,
     STAGES, FOLDERS, GATES, DEFAULT_DOCS, ID_FIELDS, DEFAULT_ID_FORMAT, UNNAMED,
     sanitizeSegment, buildBaseId, assignDisplayIds, newTest,

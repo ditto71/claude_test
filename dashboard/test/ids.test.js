@@ -49,9 +49,9 @@ test('newTest defaults', () => {
   const t = L.newTest({ ...base, gates: { '3': '2026-04-01' } }, '2026-11-28');
   assert.equal(t.stage, 1);
   assert.equal(t.done, false);
-  assert.equal(t.docs.length, 10);
+  assert.equal(t.docs.length, 11);
   assert.ok(t.docs.every(d => d.status === 'none' && d.url === ''));
-  assert.equal(new Set(t.docs.map(d => d.id)).size, 10);
+  assert.equal(new Set(t.docs.map(d => d.id)).size, 11);
   assert.deepEqual(t.gates, { '3': '2026-04-01', '5': null, '8': null });
   assert.deepEqual(t.completed, {});
   assert.ok(typeof t.createdAt === 'string');
