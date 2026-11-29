@@ -114,6 +114,10 @@ body.modal-open { overflow: hidden; }
 .clickable { cursor: pointer; }
 .prog.clickable:hover, .prog.clickable:focus-visible { border-color: var(--accent); }
 tr.clickable:hover td { background: var(--sunken); }
+.manual { max-width: 820px; }
+.manual p, .manual li { line-height: 1.7; }
+.manual ol, .manual ul { margin: 6px 0 0; padding-left: 22px; display: grid; gap: 6px; }
+.manual p { margin: 6px 0; }
 .import-drop { border: 1px dashed var(--line); border-radius: var(--r); padding: 10px; }
 .import-paste summary { cursor: pointer; color: var(--accent); width: fit-content; }
 .row { cursor: pointer; }
@@ -230,6 +234,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
       <a href="#summary" data-view="summary">현황요약</a>
       <a href="#manage" data-view="manage">시험 관리</a>
       <a href="#preferences" data-view="preferences">설정</a>
+      <a href="#manual" data-view="manual">매뉴얼</a>
     </nav>
   </div>
 </header>
@@ -434,7 +439,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
 
     const late = L.delayedList(S.tests, TODAY);
     out.push(h('section', {},
-      h('h2', {}, '지연 시험', h('span', { class: 'hint' }, '다음 관문의 목표일이 지난 시험, 지연일이 큰 순')),
+      h('h2', {}, '지연 시험'),
       late.length ? h('div', { class: 'scroll' }, h('table', {},
         h('thead', {}, h('tr', {}, ['고유번호', '과제', '멈춘 단계', '넘긴 관문(목표일)', '지연', '사유'].map(x => h('th', { class: x === '지연' ? 'num' : null }, x)))),
         h('tbody', {}, late.map(({ test: t, delay: d }) => h('tr', { class: 'delayed-row clickable', ...openProps(t.id) },
@@ -451,8 +456,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
       h('h2', {}, '진행현황',
         h('span', { class: 'seg', role: 'group', 'aria-label': '묶는 기준' },
           h('button', { 'aria-pressed': String(S.groupKey === 'project'), onclick: () => { S.groupKey = 'project'; render(); } }, '과제별'),
-          h('button', { 'aria-pressed': String(S.groupKey === 'business'), onclick: () => { S.groupKey = 'business'; render(); } }, '사업별')),
-        h('span', { class: 'hint' }, '진행 중인 시험만')),
+          h('button', { 'aria-pressed': String(S.groupKey === 'business'), onclick: () => { S.groupKey = 'business'; render(); } }, '사업별'))),
       h('div', { class: 'legend' },
         h('span', {}, h('i', { style: 'background:var(--accent)' }), '완료 단계'),
         h('span', {}, h('i', { style: 'background:var(--accent-soft);outline:1.5px solid var(--accent)' }), '현재 단계'),
@@ -467,7 +471,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
 
     const doneTests = L.completedList(S.tests);
     out.push(h('section', { class: 'done-section' },
-      h('h2', {}, '완료된 시험', h('span', { class: 'hint' }, '결과물 정리까지 끝난 시험, 최근 완료 순')),
+      h('h2', {}, '완료된 시험'),
       doneTests.length ? h('div', { class: 'scroll' }, h('table', {},
         h('thead', {}, h('tr', {}, ['고유번호', '사업', '과제', '성적서 번호', '성적서 발행', '완료일', '늦은 관문', '문서'].map(x => h('th', {}, x)))),
         h('tbody', {}, doneTests.map(t => {
@@ -641,7 +645,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
         h('h3', {}, 'Drive 폴더'),
         h('label', {}, '폴더 링크', h('input', { id: 'd-driveUrl', type: 'url', placeholder: 'https://drive.google.com/…', value: t.driveUrl || '', disabled: ro, onchange: e => upd({ driveUrl: e.target.value.trim() }) })),
         safeLink(t.driveUrl, 'Drive 폴더 열기'),
-        h('div', { class: 'toolbar' }, h('span', { class: 'hint' }, '이 이름으로 Drive에 폴더를 만드세요'), h('button', { type: 'button', onclick: e => copy(folders, e.currentTarget) }, '폴더 구조 복사')),
+        h('div', { class: 'toolbar' }, h('button', { type: 'button', onclick: e => copy(folders, e.currentTarget) }, '폴더 구조 복사')),
         h('pre', { class: 'folders' }, folders)),
       h('div', { style: 'display:grid;gap:8px' }, h('h3', {}, '단계별 완료일과 문서'), h('div', { class: 'stages' }, stageCards)),
       h('label', {}, '메모', h('textarea', { id: 'd-memo', disabled: ro, onchange: e => upd({ memo: e.target.value.trim() }) }, t.memo || '')),
@@ -672,7 +676,6 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
     };
     return h('section', {},
       h('h2', {}, '사업 목록 (실적 사업)'),
-      h('p', { class: 'hint', style: 'margin:0 0 10px' }, '새 시험 등록에서 고를 사업입니다. 이름이나 코드를 바꾸면 그 사업의 모든 시험에 반영됩니다. 코드는 영문 대문자와 숫자만 씁니다.'),
       S.bizError ? h('p', { class: 'form-error notice', role: 'alert' }, S.bizError) : null,
       list.length ? h('div', { class: 'scroll' }, h('table', {},
         h('thead', {}, h('tr', {}, h('th', {}, '사업명'), h('th', {}, '사업코드'), h('th', { class: 'num' }, '시험'), ro ? null : h('th', {}, ''))),
@@ -744,12 +747,10 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
     const missing = pv ? S.tests.filter(t => !pv.backup.tests.some(b => b.id === t.id)).length : 0;
     return h('div', { style: 'display:grid;gap:8px;margin-top:14px' },
       h('h3', { style: 'margin:0;font-size:16px;font-weight:600' }, '백업에서 가져오기'),
-      h('p', { class: 'hint', style: 'margin:0' }, '이 현황판에서 저장한 JSON 백업 파일을 고르거나 이 칸에 끌어다 놓으세요. 가져오기 전에 내용을 먼저 보여줍니다.'),
       h('div', { class: 'import-drop', ondragover: e => { e.preventDefault(); }, ondrop: e => { e.preventDefault(); const f = e.dataTransfer && e.dataTransfer.files[0]; readImportFile(f); } },
         h('input', { type: 'file', id: 'import-file', accept: '.json,application/json', disabled: S.importing, onchange: e => readImportFile(e.target.files[0]) })),
       h('details', { class: 'import-paste', open: !!S.draft['import-text'] },
         h('summary', {}, '파일 선택이 안 되면: 백업 내용을 붙여넣기'),
-        h('p', { class: 'hint', style: 'margin:6px 0' }, '휴대폰의 Claude 앱 등에서는 파일 선택 창이 열리지 않을 수 있습니다. 백업 저장과 가져오기는 PC의 웹 브라우저(크롬·엣지)에서 하는 것이 가장 확실합니다. 부득이하면 백업 파일을 메모장 등으로 열어 전체 선택·복사한 뒤 아래에 붙여넣으세요.'),
         h('textarea', { id: 'import-text', 'aria-label': '백업 내용 붙여넣기', spellcheck: 'false', style: 'font-family:var(--mono);font-size:12px;min-height:90px', disabled: S.importing,
           oninput: e => { S.draft['import-text'] = e.target.value; } }, S.draft['import-text'] || ''),
         h('div', { class: 'toolbar', style: 'margin:6px 0 0' }, h('button', { type: 'button', disabled: S.importing, onclick: () => loadImportText('붙여넣은 내용', document.getElementById('import-text').value) }, '붙여넣은 내용 확인'))),
@@ -763,7 +764,6 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
               h('button', { type: 'button', onclick: () => { S.importConfirm = false; render(); } }, '취소'))
           : h('div', { class: 'toolbar', style: 'margin:0' },
               h('button', { type: 'button', class: 'primary', disabled: S.importing, onclick: () => runImport('merge') }, '합치기'),
-              h('span', { class: 'hint' }, '백업의 시험을 추가·갱신하고, 지금 있는 다른 시험은 그대로 둡니다.'),
               h('button', { type: 'button', class: 'danger', disabled: S.importing, onclick: () => { S.importConfirm = true; render(); } }, '전체 교체'),
               h('button', { type: 'button', onclick: () => { S.importPreview = null; render(); } }, '취소'))) : null,
       S.importMsg ? h('p', { class: 'import-msg hint', role: 'status', style: 'margin:0' }, S.importMsg) : null);
@@ -773,7 +773,6 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
     const stamp = TODAY;
     return h('section', {},
       h('h2', {}, '데이터 내보내기·가져오기'),
-      h('p', { class: 'hint', style: 'margin:0 0 10px' }, '시험 기록은 이 페이지 저장소에만 있습니다. 정기적으로 내 PC에 저장해 두세요. CSV는 엑셀에서 열리고, JSON은 설정까지 포함한 전체 백업입니다. 페이지 제목 옆 메뉴의 "내보내기"는 화면 파일을 내보내는 claude.ai 기능이라 시험 기록 백업이 아닙니다.'),
       S.downloads ? h('div', { class: 'toolbar' },
         h('button', { type: 'button', onclick: () => saveFile('시험검증현황_' + stamp + '.csv', L.testsToCsv(S.tests, ids(), TODAY)) }, '엑셀용 CSV 저장'),
         h('button', { type: 'button', onclick: () => saveFile('시험검증백업_' + stamp + '.json', L.backupJson(S.tests, S.settings, new Date().toISOString())) }, '전체 백업(JSON) 저장'),
@@ -797,11 +796,71 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
       : h('span', {}, L.ID_FIELDS[k]);
     return [viewBusinesses(), h('section', {},
       h('h2', {}, '고유번호 형식'),
-      h('p', { class: 'hint', style: 'margin:0 0 10px' }, '순서를 바꾸면 모든 시험의 번호 표시가 바뀝니다. 이미 만든 Drive 폴더 이름은 바뀌지 않습니다.'),
       h('ol', { class: 'order' }, fmt.map((k, i) => h('li', {}, slotLabel(k, i),
         S.canEdit ? h('button', { type: 'button', disabled: i === 0, 'aria-label': L.ID_FIELDS[k] + ' 위로', onclick: () => move(i, -1) }, '↑') : null,
         S.canEdit ? h('button', { type: 'button', disabled: i === fmt.length - 1, 'aria-label': L.ID_FIELDS[k] + ' 아래로', onclick: () => move(i, 1) }, '↓') : null))),
       h('p', {}, '미리보기: ', h('span', { class: 'id' }, L.buildBaseId(sample, fmt)))), viewExport()];
+  }
+
+  // ---------- 매뉴얼 ----------
+  function viewManual() {
+    const sec = (title, ...body) => h('section', { class: 'manual' }, h('h2', {}, title), ...body);
+    const p = text => h('p', {}, text);
+    const ul = items => h('ul', {}, items.map(x => h('li', {}, x)));
+    const ol = items => h('ol', {}, items.map(x => h('li', {}, x)));
+    const b = text => h('strong', {}, text);
+    return [
+      sec('한눈에 보기',
+        p('시험 의뢰 한 건을 9단계로 관리합니다. 단계를 넘길 때 완료일이 기록되고, 관문 목표일과 비교해 지연 여부를 계산합니다.'),
+        ol(L.STAGES),
+        p('관문은 3단계(절차서 확정), 5단계(시험수행 완료), 8단계(성적서 발행)입니다. 시험마다 관문 목표일을 넣어 두면 지연을 판정합니다.')),
+      sec('현황요약',
+        ul([
+          [b('숫자 타일'), ': 진행 중인 시험 수, 지연된 시험 수, 이번 달에 성적서를 발행한 시험 수입니다.'],
+          [b('지연 시험'), ': 다음 관문의 목표일이 지난 시험입니다. 지연일이 큰 순으로 보여줍니다. 목표일 당일은 지연이 아니고, 다음 날부터 1일 지연입니다. 관문 목표일이 비어 있으면 지연으로 보지 않습니다.'],
+          [b('진행현황'), ': 진행 중인 시험만 보여줍니다. 과제별·사업별로 묶어 볼 수 있고, 시험마다 9칸 막대로 진행 단계를 표시합니다. 관문 칸(3·5·8)은 아래쪽 선으로, 목표일보다 늦게 통과한 관문은 점으로 표시합니다.'],
+          [b('완료된 시험'), ': 9단계 결과물 정리까지 끝난 시험입니다. 최근에 완료한 순서로 보여주고, 성적서 번호와 늦게 통과한 관문을 함께 보여줍니다.'],
+          [b('사업별 실적'), ': 고른 기간 안에 성적서를 발행한 건수와 지금 진행 중인 건수를 사업별로 셉니다.'],
+          [b('바로 수정'), ': 지연 시험·진행현황·완료된 시험에서 시험을 누르면 팝업이 열리고, 시험 관리의 상세 화면과 똑같이 수정할 수 있습니다. 닫기 버튼, Esc 키, 팝업 바깥을 누르면 닫힙니다.'],
+        ])),
+      sec('시험 등록과 진행',
+        ol([
+          ['시험 관리에서 ', b('새 시험 등록'), '을 누르고 사업, 의뢰기관, 시험명, 의뢰일, 관문 목표일을 넣습니다.'],
+          ['등록하면 고유번호가 만들어집니다. 상세 화면의 ', b('폴더 구조 복사'), '로 구글 드라이브에 같은 이름의 폴더와 단계별 하위 폴더를 만들고, 폴더 링크를 붙여넣습니다.'],
+          ['단계가 끝나면 ', b('다음 단계로'), '를 누릅니다. 그날 날짜가 완료일로 기록됩니다. 잘못 눌렀으면 ', b('이전 단계로'), '로 되돌리면 그 완료일도 지워집니다.'],
+          ['완료일 칸에 직접 날짜를 넣을 수도 있습니다. 지난 단계는 날짜만 기록하고, 현재 단계나 그 이후 단계에 넣으면 그 단계까지 완료한 것으로 보고 진행합니다. 중간에 비어 있는 단계는 같은 날짜로 채워지니 필요하면 고치세요.'],
+          ['늦어지는 시험은 ', b('지연 사유'), '를 적어 두면 현황요약의 지연 시험 표에 함께 나옵니다.'],
+          ['9단계 ', b('결과물 정리 완료'), '는 모든 문서가 "Drive 보관" 상태일 때만 됩니다. 빠진 문서가 있으면 목록으로 알려줍니다.'],
+        ])),
+      sec('문서와 문서번호',
+        ul([
+          ['단계마다 문서 체크리스트가 있습니다. 상태는 미작성 · 작성중 · Drive 보관 세 가지이고, 문서마다 Drive 링크를 넣을 수 있습니다. 문서를 추가하거나 뺄 수도 있습니다.'],
+          [b('문서번호'), ': 시험의뢰서, 시험절차서(확정본), 시험계획승인기안문, 시험결과서(확정본), 시험성적서, 성적서발행공문에는 문서번호 칸이 있습니다. 공통 엑셀(번호 대장)에서 받은 번호를 그대로 적습니다. 번호는 이 현황판이 발급하지 않습니다.'],
+          ['같은 번호가 다른 시험이나 문서에 이미 있으면 빨간 글씨로 알려줍니다. 대소문자와 앞뒤 공백은 무시하고 비교합니다.'],
+          ['시험 관리의 ', b('번호·시험명 검색'), '에 문서번호, 고유번호, 시험명, 과제명, 의뢰기관명의 일부를 넣으면 해당 시험만 보입니다.'],
+          ['문서 파일 자체는 현황판에 저장되지 않습니다. 파일은 구글 드라이브에 두고 링크만 기록합니다.'],
+        ])),
+      sec('설정',
+        ul([
+          [b('사업 목록'), ': 새 시험 등록에서 고를 실적 사업과 코드를 관리합니다. 이름이나 코드를 바꾸면 그 사업의 모든 시험에 반영됩니다. 코드는 영문 대문자와 숫자만 씁니다. 시험이 쓰고 있는 사업은 지울 수 없습니다.'],
+          [b('고유번호 형식'), ': 년도·사업(코드 또는 이름)·의뢰기관명·시험명의 순서를 바꿀 수 있습니다. 형식을 바꾸면 모든 시험의 번호 표시가 바뀌지만, 이미 만든 Drive 폴더 이름은 바뀌지 않습니다. 같은 번호가 생기면 끝에 -2, -3을 붙입니다.'],
+        ])),
+      sec('백업 (내보내기·가져오기)',
+        ul([
+          ['시험 기록은 이 페이지에 딸린 저장소에만 있고 GitHub에는 저장되지 않습니다. 페이지를 지우면 기록도 사라지니 정기적으로 내 PC에 저장해 두세요.'],
+          [b('엑셀용 CSV 저장'), ': 시험 하나가 한 줄인 표입니다. 엑셀에서 열리고 문서번호도 들어갑니다. 공통 엑셀과 대조할 때 씁니다.'],
+          [b('전체 백업(JSON) 저장'), ': 시험 기록 전체와 설정이 들어갑니다. 되살릴 때는 이 파일을 씁니다.'],
+          [b('백업에서 가져오기'), ': JSON 파일을 고르거나 칸에 끌어다 놓으면 먼저 내용을 보여줍니다. ', b('합치기'), '는 백업의 시험을 추가·갱신하고 지금 있는 다른 시험은 그대로 둡니다. ', b('전체 교체'), '는 현황판을 백업과 똑같이 만들고, 백업에 없는 시험은 지웁니다.'],
+          ['휴대폰의 Claude 앱에서는 파일 선택 창이 열리지 않을 수 있습니다. 백업 저장과 가져오기는 PC의 웹 브라우저(크롬·엣지)에서 하세요. 부득이하면 백업 파일 내용을 전체 복사해 "백업 내용을 붙여넣기" 칸에 붙여넣으면 됩니다.'],
+          ['페이지 제목 옆 메뉴의 "내보내기"는 화면 파일을 내보내는 claude.ai 기능입니다. 시험 기록 백업이 아닙니다.'],
+        ])),
+      sec('자주 묻는 질문',
+        ul([
+          [b('다른 PC에서 쓰려면?'), ' 같은 claude.ai 계정으로 로그인해 같은 링크를 열면 됩니다. 데이터는 서버에 있어서 어느 PC에서나 같습니다.'],
+          [b('상급자에게 보여주려면?'), ' 페이지의 공유 메뉴에서 보기 권한으로 공유합니다. 보기 권한으로는 수정할 수 없습니다.'],
+          [b('팀원도 쓰려면?'), ' 이 링크를 공유하지 말고, 팀원이 GitHub 저장소 ditto71/claude_test의 README 절차대로 자기 현황판을 만들게 하세요. 그래야 데이터가 서로 섞이지 않습니다.'],
+        ])),
+    ];
   }
 
   // ---------- 렌더 ----------
@@ -816,7 +875,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
     if (S.loading) kids.push(h('p', { class: 'hint' }, '시험 목록을 불러오는 중…'));
     if (S.error) kids.push(h('div', { class: 'banner', role: 'alert' }, S.error, ' ', h('button', { type: 'button', onclick: () => { S.error = ''; render(); } }, '닫기')));
     if (S.db && !S.canEdit && !S.loading) kids.push(h('div', { class: 'banner' }, '읽기 전용으로 보고 있습니다.'));
-    kids.push(...(S.view === 'manage' ? viewManage() : S.view === 'preferences' ? viewPreferences() : viewSummary()));
+    kids.push(...(S.view === 'manage' ? viewManage() : S.view === 'preferences' ? viewPreferences() : S.view === 'manual' ? viewManual() : viewSummary()));
     if (S.modal && S.view === 'manage') S.modal = null;
     const mv = S.modal ? modalView() : null;
     if (mv) kids.push(mv);
@@ -846,7 +905,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
 
   function route() {
     const v = (location.hash || '').slice(1);
-    S.view = ['summary', 'manage', 'preferences'].includes(v) ? v : 'summary';
+    S.view = ['summary', 'manage', 'preferences', 'manual'].includes(v) ? v : 'summary';
     render();
   }
   window.addEventListener('hashchange', route);

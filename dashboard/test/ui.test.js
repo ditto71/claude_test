@@ -490,3 +490,27 @@ test('D3: the current stage label updates right after picking a date, while the 
   assert.match(r.label, /4\. 시험계획 승인/);
   assert.equal(r.focus, 'd-c3');
 });
+
+test('H1: summary and settings carry no descriptive notes next to headings', { skip }, async () => {
+  const r = await run(async p => {
+    await p.evaluate(() => { location.hash = '#summary'; }); await p.waitForTimeout(120);
+    const summary = await p.textContent('#app');
+    await onSettings(p);
+    const settings = await p.textContent('#app');
+    return { summary, settings, h2hints: await p.$$eval('section > h2 .hint', es => es.length) };
+  });
+  for (const t of ['다음 관문의 목표일이 지난 시험', '진행 중인 시험만', '결과물 정리까지 끝난 시험']) assert.ok(!r.summary.includes(t), t);
+  for (const t of ['새 시험 등록에서 고를 사업입니다', '순서를 바꾸면 모든 시험의 번호', '시험 기록은 이 페이지 저장소에만', '가져오기 전에 내용을 먼저 보여줍니다']) assert.ok(!r.settings.includes(t), t);
+  assert.equal(r.h2hints, 0);
+});
+
+test('H2: a manual tab explains how to use the dashboard', { skip }, async () => {
+  const r = await run(async p => {
+    const tabs = await p.$$eval('nav a', as => as.map(a => a.textContent));
+    await p.click('nav a[href="#manual"]'); await p.waitForTimeout(100);
+    return { tabs, text: await p.textContent('#app'), heads: await p.$$eval('#app h2', es => es.map(e => e.textContent)) };
+  });
+  assert.deepEqual(r.tabs, ['현황요약', '시험 관리', '설정', '매뉴얼']);
+  for (const t of ['다음 관문의 목표일이 지난 시험', '진행 중인 시험만', '결과물 정리까지 끝난 시험', '문서번호', '전체 교체', '붙여넣기']) assert.ok(r.text.includes(t), t);
+  assert.ok(r.heads.length >= 5, r.heads.join(','));
+});
