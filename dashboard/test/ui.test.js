@@ -810,3 +810,13 @@ test('K1: the folder structure and its copy button live in the registration form
   assert.match(r.text, /09_결과물정리/);
   assert.equal(r.copy, true);
 });
+
+test('V1: the registration form stands apart from the list with a thick amber top border', { skip }, async () => {
+  const r = await run(async p => {
+    await p.click('text=새 시험 등록');
+    return p.$eval('form.panel', f => ({ cls: f.className, top: getComputedStyle(f).borderTopWidth, bg: getComputedStyle(f).backgroundColor, list: getComputedStyle(document.querySelector('.scroll')).backgroundColor }));
+  });
+  assert.match(r.cls, /regform/);
+  assert.equal(r.top, '3px');
+  assert.notEqual(r.bg, r.list);
+});

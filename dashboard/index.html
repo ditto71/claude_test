@@ -120,6 +120,8 @@ tr.clickable:hover td { background: var(--sunken); }
 .manual p, .manual li { line-height: 1.7; }
 .manual ol, .manual ul { margin: 6px 0 0; padding-left: 22px; display: grid; gap: 6px; }
 .manual p { margin: 6px 0; }
+/* 새 시험 등록: 목록과 구분되게 굵은 앰버 윗선 + 옅은 앰버 바탕 (시안 A) */
+.panel.regform { --reg-accent: var(--signal, var(--accent)); background: color-mix(in srgb, var(--reg-accent) 7%, var(--surface)); border: 1px solid color-mix(in srgb, var(--reg-accent) 45%, var(--line)); border-top: 3px solid var(--reg-accent); }
 .reg-drive { display: grid; gap: 8px; }
 .reg-folders { display: grid; gap: 6px; }
 .reg-numbers > summary { cursor: pointer; color: var(--accent); width: fit-content; }
@@ -586,7 +588,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
   function createForm() {
     const fld = (id, label, type, req) => h('label', {}, label + (req ? ' *' : ''), h('input', { id, type: type || 'text', required: req,
       value: id in S.draft ? S.draft[id] : (id === 'n-requestDate' ? TODAY : null), oninput: e => { S.draft[id] = e.target.value; } }));
-    return h('form', { class: 'panel', style: 'margin-bottom:12px', oninput: refreshRegFolders, onchange: refreshRegFolders, onsubmit: e => {
+    return h('form', { class: 'panel regform', style: 'margin-bottom:12px', oninput: refreshRegFolders, onchange: refreshRegFolders, onsubmit: e => {
         e.preventDefault();
         const v = id => document.getElementById(id).value.trim();
         const b = bizById(v('n-business'));
