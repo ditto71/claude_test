@@ -31,7 +31,9 @@ async function open() {
     window.__saved = []; window.__declineNext = false;
     const downloads = { save: async r => { if (window.__declineNext) { window.__declineNext = false; throw { code: 'declined', message: 'no' }; } window.__saved.push(r); return {}; } };
     window.__mcpCalls = []; window.__mcpFail = null;
+    window.__driveItems = [];
     const mcp = { callTool: async (server, tool, input) => {
+      if (tool === 'search_files') { if (window.__mcpFail) throw window.__mcpFail; return { payload: { files: window.__driveItems } }; }
       window.__mcpCalls.push({ server, tool, input });
       if (window.__mcpFail) throw window.__mcpFail;
       const id = 'F' + (window.__mcpCalls.length - 1);
@@ -633,4 +635,99 @@ test('R1: known document numbers can be entered at registration', { skip }, asyn
     return p.evaluate(() => [...window.__store.values()].find(x => x.testName === '번호시험').docs.find(d => d.kind === 'request').number);
   });
   assert.equal(num, 'ABC-1');
+});
+
+const DFOLDER = 'application/vnd.google-apps.folder';
+const ditem = (id, title, parentId, mimeType = 'application/pdf') => ({ id, title, parentId, mimeType, modifiedTime: '2026-11-01T00:00:00Z', viewUrl: 'https://drive.google.com/file/d/' + id + '/view' });
+async function withDrive(p, items, mutate) {
+  await p.evaluate(({ items, mutate }) => {
+    const t = window.__store.get('x'); t.driveUrl = 'https://drive.google.com/drive/folders/TOPID123456';
+    if (mutate) t.docs = t.docs.map(d => d.kind === mutate.kind ? { ...d, number: mutate.number } : d);
+    window.__driveItems = items; window.__emit();
+  }, { items, mutate: mutate || null });
+  await p.waitForTimeout(120);
+}
+async function checkDrive(p) {
+  if (!(await p.$eval('details.drive-box', d => d.open))) await p.click('details.drive-box > summary');
+  await p.click('text=Drive 확인'); await p.waitForTimeout(300);
+}
+
+test('S1: documents have no hand-entered Drive link fields', { skip }, async () => {
+  const n = await run(async p => p.$$eval('[id^="d-url-"]', es => es.length));
+  assert.equal(n, 0);
+});
+
+test('S2: Drive check links a file, shows it as stored and records the time', { skip }, async () => {
+  const r = await run(async p => {
+    await withDrive(p, [ditem('s8', '08_성적서발행', 'TOPID123456', DFOLDER), ditem('c1', 'ABC-9 시험성적서.pdf', 's8')]);
+    await checkDrive(p);
+    const t = await p.evaluate(() => window.__store.get('x'));
+    return {
+      drive: t.docs.find(d => d.kind === 'certificate').drive, checked: t.driveCheckedAt,
+      select: !!(await p.$('#d-doc-8-9')), link: await p.$eval('.stage:nth-child(8) .dn a', a => a.getAttribute('href')),
+      chip: await p.textContent('.stage:nth-child(8)'), when: await p.textContent('.drive-checked'),
+    };
+  });
+  assert.equal(r.drive.number, 'ABC-9');
+  assert.ok(r.checked);
+  assert.equal(r.select, false);
+  assert.equal(r.link, 'https://drive.google.com/file/d/c1/view');
+  assert.match(r.chip, /Drive 보관/);
+  assert.match(r.chip, /파일 번호 ABC-9/);
+  assert.match(r.when, /마지막 확인/);
+});
+
+test('S3: unknown files can be ignored or added as new documents', { skip }, async () => {
+  const r = await run(async p => {
+    await withDrive(p, [ditem('s4', '04_계획승인', 'TOPID123456', DFOLDER), ditem('u1', '회의록 초안.pdf', 's4'), ditem('u2', '기타.pdf', 'TOPID123456')]);
+    await checkDrive(p);
+    const listed = await p.textContent('.drive-alerts');
+    await p.click('.alert-unmatched[data-file="u2"] button.ignore'); await p.waitForTimeout(250);
+    await p.fill('#al-name-u1', '회의록'); await p.selectOption('#al-stage-u1', '4');
+    await p.click('.alert-unmatched[data-file="u1"] button.add-doc'); await p.waitForTimeout(250);
+    const t = await p.evaluate(() => window.__store.get('x'));
+    return { listed, ignored: t.driveIgnored, added: t.docs.find(d => d.name === '회의록'), left: await p.$$eval('.alert-unmatched', es => es.length) };
+  });
+  assert.match(r.listed, /회의록 초안\.pdf/);
+  assert.match(r.listed, /기타\.pdf/);
+  assert.deepEqual(r.ignored, ['u2']);
+  assert.equal(r.added.stage, 4);
+  assert.equal(r.added.drive.fileId, 'u1');
+  assert.equal(r.left, 0);
+});
+
+test('S4: a number mismatch names both numbers', { skip }, async () => {
+  const text = await run(async p => {
+    await withDrive(p, [ditem('s1', '01_의뢰접수', 'TOPID123456', DFOLDER), ditem('q', 'ABC-2 시험의뢰서.pdf', 's1')], { kind: 'request', number: 'ABC-1' });
+    await checkDrive(p);
+    return p.textContent('.drive-alerts');
+  });
+  assert.match(text, /ABC-1/);
+  assert.match(text, /ABC-2/);
+});
+
+test('S5: manual "Drive 보관" is offered only before the first Drive check', { skip }, async () => {
+  const r = await run(async p => {
+    const before = await p.$$eval('#d-doc-1-0 option', os => os.map(o => o.value));
+    await withDrive(p, []);
+    await checkDrive(p);
+    const after = await p.$$eval('#d-doc-1-0 option', os => os.map(o => o.value));
+    return { before, after };
+  });
+  assert.deepEqual(r.before, ['none', 'wip', 'stored']);
+  assert.deepEqual(r.after, ['none', 'wip']);
+});
+
+test('S6: Drive check is reachable while the Drive box is folded and does not unfold it', { skip }, async () => {
+  const r = await run(async p => {
+    await withDrive(p, []);
+    await p.evaluate(() => { const t = window.__store.get('x'); t.driveCheckedAt = '2026-11-01T00:00:00Z'; t.driveFiles = []; window.__emit(); });
+    await p.waitForTimeout(120);
+    const folded = !(await p.$eval('details.drive-box', d => d.open));
+    await p.click('details.drive-box > summary button.drive-check'); await p.waitForTimeout(250);
+    return { folded, stillFolded: !(await p.$eval('details.drive-box', d => d.open)), checked: await p.evaluate(() => window.__store.get('x').driveCheckedAt) };
+  });
+  assert.equal(r.folded, true);
+  assert.equal(r.stillFolded, true);
+  assert.notEqual(r.checked, '2026-11-01T00:00:00Z');
 });

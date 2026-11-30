@@ -4,7 +4,7 @@
 claude.ai의 Artifact(웹 페이지)로 동작하고, 데이터는 페이지에 딸린 저장소에 보관됩니다.
 
 - 현황요약: 진행 중·지연·이번 달 성적서 발행 건수, 지연 시험, 과제별/사업별 진행현황, 완료된 시험, 사업별 실적 (시험을 누르면 팝업에서 바로 수정)
-- 시험 관리: 등록, 단계 진행/되돌리기, 관문 목표일, 단계별 문서 체크리스트(구글 드라이브 링크), Drive 폴더 자동 생성(Google Drive 커넥터 필요), 의뢰서·절차서·계획승인기안문·결과서·성적서·성적서발행공문 문서번호(공통 엑셀에서 받은 번호 기록), 번호·시험명 검색
+- 시험 관리: 등록, 단계 진행/되돌리기, 관문 목표일, 단계별 문서 체크리스트(구글 드라이브 링크), Drive 폴더 자동 생성·Drive 확인(파일 이름으로 문서 자동 연결, Google Drive 커넥터 필요), 의뢰서·절차서·계획승인기안문·결과서·성적서·성적서발행공문 문서번호(공통 엑셀에서 받은 번호 기록), 번호·시험명 검색
 - 매뉴얼: 화면별 사용법, 지연 판정 규칙, 문서번호, 백업 방법, 자주 묻는 질문
 - 설정: 사업(실적 사업) 목록과 코드, 시험관리 번호 형식(의뢰기관명·시험명 포함 여부 선택), 데이터 내보내기(엑셀용 CSV, 전체 백업 JSON)와 백업 가져오기
 
@@ -21,7 +21,7 @@ claude.ai의 Artifact(웹 페이지)로 동작하고, 데이터는 페이지에 
    ```
    dashboard/index.html 을 새 Artifact로 게시해줘.
    - files: {"logic.js": "dashboard/logic.js"}
-   - capabilities: {"db": {"rules": [{"path": "tests", "read": "view", "write": "admin"}, {"path": "settings", "read": "view", "write": "admin"}]}, "user": {}, "downloads": true, "mcp": {"servers": [{"server": "Google Drive", "tools": ["create_file"]}]}}
+   - capabilities: {"db": {"rules": [{"path": "tests", "read": "view", "write": "admin"}, {"path": "settings", "read": "view", "write": "admin"}]}, "user": {}, "downloads": true, "mcp": {"servers": [{"server": "Google Drive", "tools": ["create_file", "search_files"]}]}}
    - icon: checklist
    게시가 끝나면 그 Artifact 저장소의 settings/main 문서에 아래 사업 목록을 넣어줘.
    idFormat은 ["year","businessCode","requester","testName"]로 해줘.

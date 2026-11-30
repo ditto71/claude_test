@@ -124,12 +124,17 @@ tr.clickable:hover td { background: var(--sunken); }
 .drive-box { display: grid; gap: 8px; }
 .drive-box > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style-position: inside; }
 .drive-box > summary h3 { display: inline; }
+.drive-box > summary { flex-wrap: wrap; }
+.drive-check { font-size: 13px; padding: 4px 10px; }
 .drive-box[open] > summary { margin-bottom: 8px; }
 .drive-box > summary::-webkit-details-marker { display: none; }
 .drive-box > summary::before { content: '▸'; color: var(--muted); font-size: 14px; transition: transform .15s; }
 .drive-box[open] > summary::before { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .drive-box > summary::before { transition: none; } }
 .drive-box > :not(summary) + :not(summary) { margin-top: 8px; }
+.doc-actual { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+.drive-alerts ul { display: grid; gap: 8px; }
+.drive-alerts .toolbar input, .drive-alerts .toolbar select { font-size: 12.5px; padding: 3px 6px; }
 .drive-msg { margin: 0; font-size: 13px; color: var(--fg); }
 .import-drop { border: 1px dashed var(--line); border-radius: var(--r); padding: 10px; }
 .import-paste summary { cursor: pointer; color: var(--accent); width: fit-content; }
@@ -626,9 +631,52 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
     render();
   }
 
+  // ---------- Drive 확인 (읽기만) ----------
+  function whenText(iso) {
+    const d = new Date(iso); if (isNaN(d)) return String(iso);
+    const p2 = n => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+  }
+  async function checkDrive(id) {
+    const t = current(id); const top = t && L.parseFolderId(t.driveUrl);
+    if (!top || S.driveBusy[id]) return;
+    S.driveBusy[id] = true; S.driveMsg[id] = 'Drive를 읽는 중…'; render();
+    const r = await L.readDriveTree((server, tool, input) => S.mcp.callTool(server, tool, input), top);
+    S.driveBusy[id] = false;
+    if (r.ok) {
+      const c = current(id);
+      if (c) { const next = L.applyDriveScan(c, r.files, new Date().toISOString()); saveTest(next); driveOpen.delete(id);
+        const n = L.driveAlerts(next).length;
+        S.driveMsg[id] = 'Drive 파일 ' + r.files.length + '개를 확인했습니다.' + (n ? ' 확인이 필요한 항목이 ' + n + '개 있습니다.' : ''); }
+    } else S.driveMsg[id] = driveErrorText(r.code, r.message);
+    render();
+  }
+  function driveAlertsView(t, ro, upd) {
+    const alerts = L.driveAlerts(t);
+    if (!alerts.length) return null;
+    const docName = id => { const d = (t.docs || []).find(x => x.id === id); return d ? d.stage + '단계 ' + d.name : id; };
+    const items = alerts.map(a => {
+      if (a.type === 'number') return h('li', {}, docName(a.docId) + ': 받아 둔 번호 ' + a.expected + '와 파일 이름의 번호 ' + a.actual + '가 다릅니다. Drive의 파일 이름이나 받아 둔 번호를 확인하세요.');
+      if (a.type === 'folder') return h('li', {}, docName(a.docId) + ': 파일이 ' + a.fileStage + '단계 폴더에 있습니다. Drive에서 알맞은 단계 폴더로 옮기세요.');
+      if (a.type === 'lost') return h('li', {}, a.name + ': 연결됐던 파일을 Drive에서 찾을 수 없습니다.');
+      const f = a.file, k = f.id;
+      const guess = L.parseDocFileName(f.name).base;
+      return h('li', { class: 'alert-unmatched', 'data-file': k },
+        h('div', {}, '체크리스트에 없는 파일: ', safeLink(f.url, f.name) || f.name, f.stage ? ' (' + f.stage + '단계 폴더)' : ''),
+        ro ? null : h('div', { class: 'toolbar', style: 'margin:4px 0 0' },
+          h('input', { id: 'al-name-' + k, 'aria-label': '새 문서 이름', value: guess, style: 'width:200px' }),
+          h('select', { id: 'al-stage-' + k, 'aria-label': '단계' }, L.STAGES.map((nm, i) => h('option', { value: String(i + 1), selected: (f.stage || 1) === i + 1 }, (i + 1) + '단계'))),
+          h('button', { type: 'button', class: 'add-doc', onclick: () => { const nm = document.getElementById('al-name-' + k).value; const st = document.getElementById('al-stage-' + k).value; upd(c => L.addDocFromDriveFile(c, k, nm, st)); render(); } }, '새 문서로 추가'),
+          h('select', { id: 'al-doc-' + k, 'aria-label': '연결할 문서' }, (t.docs || []).map(d => h('option', { value: d.id }, d.stage + '단계 ' + d.name))),
+          h('button', { type: 'button', class: 'link-doc', onclick: () => { const did = document.getElementById('al-doc-' + k).value; upd(c => L.linkDriveFile(c, k, did)); render(); } }, '이 문서에 연결'),
+          h('button', { type: 'button', class: 'ignore', onclick: () => { upd(c => L.ignoreDriveFile(c, k)); render(); } }, '무시')));
+    });
+    return h('div', { class: 'drive-alerts notice', role: 'status' }, h('strong', {}, '확인이 필요한 항목 ' + alerts.length + '개'), h('ul', {}, items));
+  }
+
   // Drive 폴더 영역 접기: 사용자가 바꾼 상태를 기억하고, 처음에는 링크가 없을 때만 펼친다
   const driveOpen = new Map();
-  function driveBoxOpen(t) { return driveOpen.has(t.id) ? driveOpen.get(t.id) : !t.driveUrl; }
+  function driveBoxOpen(t) { return driveOpen.has(t.id) ? driveOpen.get(t.id) : (!t.driveUrl || L.driveAlerts(t).length > 0); }
 
   function detail(t, displayId) {
     const ro = !S.canEdit;
@@ -659,11 +707,13 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
         docs.map(d => h('div', { class: 'doc' },
           h('span', { class: 'dn' }, safeLink(d.url, d.name) || d.name),
           h('span', {},
-            h('select', { id: 'd-doc-' + d.id, 'aria-label': d.name + ' 상태', disabled: ro, onchange: e => { const v = e.target.value; upd(c => ({ docs: c.docs.map(x => x.id === d.id ? { ...x, status: v } : x) })); } },
-              [['none', '미작성'], ['wip', '작성중'], ['stored', 'Drive 보관']].map(([v, l]) => h('option', { value: v, selected: d.status === v }, l))),
+            // 원칙: Drive에 연결된 문서의 상태는 Drive 확인 결과로만 정해진다
+            d.drive ? h('span', { class: 'chip ok', title: d.drive.name }, 'Drive 보관' + (d.drive.extra ? ' 외 ' + d.drive.extra + '개' : ''))
+              : h('select', { id: 'd-doc-' + d.id, 'aria-label': d.name + ' 상태', disabled: ro, onchange: e => { const v = e.target.value; upd(c => ({ docs: c.docs.map(x => x.id === d.id ? { ...x, status: v } : x) })); } },
+                  (t.driveCheckedAt ? [['none', '미작성'], ['wip', '작성중']] : [['none', '미작성'], ['wip', '작성중'], ['stored', 'Drive 보관']])
+                    .map(([v, l]) => h('option', { value: v, selected: d.status === v }, l))),
             ro ? null : h('button', { class: 'x', type: 'button', 'aria-label': d.name + ' 삭제', onclick: () => upd(c => ({ docs: c.docs.filter(x => x.id !== d.id) })) }, '×')),
-          ro ? null : h('input', { id: 'd-url-' + d.id, type: 'url', placeholder: 'Drive 링크 (선택)', value: d.url || '',
-            onchange: e => { const v = e.target.value.trim(); upd(c => ({ docs: c.docs.map(x => x.id === d.id ? { ...x, url: v } : x) })); } }),
+          d.drive && d.drive.number ? h('span', { class: 'doc-actual' }, '파일 번호 ' + d.drive.number) : null,
           numberField(t, d, ro, upd))),
         ro ? null : h('form', { class: 'adddoc', onsubmit: e => {
             e.preventDefault();
@@ -696,13 +746,19 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
         h('ul', {}, S.blocked.missing.map(d => h('li', {}, d.stage + '단계 · ' + d.name + ' (' + (d.status === 'wip' ? '작성중' : '미작성') + ')')))) : null,
       h('label', {}, '지연 사유', h('textarea', { id: 'd-delayReason', disabled: ro, onchange: e => upd({ delayReason: e.target.value.trim() }) }, t.delayReason || '')),
       h('details', { class: 'drive-box', open: driveBoxOpen(t), ontoggle: e => { if (e.target.open !== driveBoxOpen(t)) driveOpen.set(t.id, e.target.open); } },
-        h('summary', {}, h('h3', {}, 'Drive 폴더'), h('span', { class: 'chip ' + (t.driveUrl ? 'ok' : '') }, t.driveUrl ? '연결됨' : '미연결')),
+        h('summary', {}, h('h3', {}, 'Drive 폴더'), h('span', { class: 'chip ' + (t.driveUrl ? 'ok' : '') }, t.driveUrl ? '연결됨' : '미연결'),
+          // 접힌 상태에서도 누를 수 있게 제목 줄에 둔다(누르면 접힘 상태는 그대로)
+          !ro && S.mcp && L.parseFolderId(t.driveUrl) ? h('button', { type: 'button', class: 'drive-check', disabled: !!S.driveBusy[t.id],
+            onclick: e => { e.preventDefault(); e.stopPropagation(); checkDrive(t.id); } }, S.driveBusy[t.id] ? '확인 중…' : 'Drive 확인') : null,
+          t.driveCheckedAt ? h('span', { class: 'drive-checked hint' }, '마지막 확인 ' + whenText(t.driveCheckedAt)) : null,
+          L.driveAlerts(t).length ? h('span', { class: 'chip late' }, '확인 필요 ' + L.driveAlerts(t).length) : null),
         h('label', {}, '폴더 링크', h('input', { id: 'd-driveUrl', type: 'url', placeholder: 'https://drive.google.com/…', value: t.driveUrl || '', disabled: ro, onchange: e => upd({ driveUrl: e.target.value.trim() }) })),
         safeLink(t.driveUrl, 'Drive 폴더 열기'),
         h('div', { class: 'toolbar' },
           !ro && S.mcp && !t.driveUrl ? h('button', { type: 'button', class: 'primary', disabled: !!S.driveBusy[t.id], onclick: () => createDriveFolders(t.id, displayId) }, S.driveBusy[t.id] ? '만드는 중…' : 'Drive에 폴더 만들기') : null,
           h('button', { type: 'button', onclick: e => copy(folders, e.currentTarget) }, '폴더 구조 복사')),
         S.driveMsg[t.id] ? h('p', { class: 'drive-msg', role: 'status' }, S.driveMsg[t.id]) : null,
+        driveAlertsView(t, ro, upd),
         h('pre', { class: 'folders' }, folders)),
       h('div', { style: 'display:grid;gap:8px' }, h('h3', {}, '단계별 완료일과 문서'), h('div', { class: 'stages' }, stageCards)),
       h('label', {}, '메모', h('textarea', { id: 'd-memo', disabled: ro, onchange: e => upd({ memo: e.target.value.trim() }) }, t.memo || '')),
@@ -907,7 +963,10 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
         ])),
       sec('문서와 문서번호',
         ul([
-          ['단계마다 문서 체크리스트가 있습니다. 상태는 미작성 · 작성중 · Drive 보관 세 가지이고, 문서마다 Drive 링크를 넣을 수 있습니다. 문서를 추가하거나 뺄 수도 있습니다.'],
+          [b('원칙'), ': 문서 파일은 구글 드라이브가 정본입니다. 파일 올리기·이름 바꾸기·옮기기·지우기는 Drive에서 직접 하고, 현황판은 Drive를 읽어서 보여주기만 합니다(예외: Drive에 폴더 만들기).'],
+          [b('Drive 확인'), ': 시험 상세의 Drive 폴더 영역에서 누르면 시험 폴더의 파일 이름을 읽어 체크리스트에 연결합니다. 파일 이름의 문서번호(미리 받아 둔 번호)나 문서 종류 단어(의뢰서·절차서·기안문·결과서·성적서·공문)로 맞추고, 연결된 문서는 링크와 "Drive 보관"이 자동으로 표시됩니다. 파일 이름 관례는 "<문서번호> <문서 종류>"입니다.'],
+          [b('확인이 필요한 항목'), ': 받아 둔 번호와 파일 번호가 다름, 다른 단계 폴더에 있음, 연결됐던 파일이 사라짐, 체크리스트에 없는 파일을 알려줍니다. 체크리스트에 없는 파일은 새 문서로 추가·기존 문서에 연결·무시 중에서 고릅니다. 고칠 것은 Drive에서 고친 뒤 다시 Drive 확인을 누르세요.'],
+          ['단계마다 문서 체크리스트가 있습니다. Drive에 파일이 없는 문서는 미작성·작성중을 직접 고르고, 문서 이름을 추가하거나 뺄 수 있습니다.'],
           [b('문서번호'), ': 시험의뢰서, 시험절차서(확정본), 시험계획승인기안문, 시험결과서(확정본), 시험성적서, 성적서발행공문에는 문서번호 칸이 있습니다. 공통 엑셀(번호 대장)에서 받은 번호를 그대로 적습니다. 번호는 이 현황판이 발급하지 않습니다.'],
           ['같은 번호가 다른 시험이나 문서에 이미 있으면 빨간 글씨로 알려줍니다. 대소문자와 앞뒤 공백은 무시하고 비교합니다.'],
           ['시험 관리의 ', b('번호·시험명 검색'), '에 문서번호, 고유번호, 시험명, 과제명, 의뢰기관명의 일부를 넣으면 해당 시험만 보입니다.'],
