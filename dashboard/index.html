@@ -611,7 +611,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
       h('div', { class: 'reg-drive' },
         S.mcp ? h('label', { class: 'use-part' }, h('input', { type: 'checkbox', id: 'n-make-folder', checked: S.draft['n-make-folder'] !== false,
           onchange: e => { S.draft['n-make-folder'] = e.target.checked; render(); } }),
-          'Drive에 폴더 만들기 (상위 폴더: ' + (S.settings.driveParent ? '설정한 폴더' : '내 드라이브 최상위') + ')') : null,
+          'Drive에 폴더 만들기 (상위폴더 지정은 설정에서)') : null,
         !S.mcp || S.draft['n-make-folder'] === false ? fld('n-driveUrl', '기존 Drive 폴더 링크 (선택)', 'url') : null),
       h('div', { class: 'reg-folders' },
         h('div', { class: 'toolbar', style: 'margin:0' }, h('strong', {}, '폴더 구조'),
