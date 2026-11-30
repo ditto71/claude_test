@@ -161,7 +161,8 @@
       gates: { '3': g['3'] || null, '5': g['5'] || null, '8': g['8'] || null },
       completed: {},
       delayReason: '', memo: '', driveUrl: '',
-      docs: DEFAULT_DOCS.map((d, i) => ({ id: d.stage + '-' + i, stage: d.stage, name: d.name, status: 'none', url: '', number: '', ...(d.kind ? { kind: d.kind } : {}) })),
+      docs: DEFAULT_DOCS.map((d, i) => ({ id: d.stage + '-' + i, stage: d.stage, name: d.name, status: 'none', url: '',
+        number: d.kind && f.numbers && f.numbers[d.kind] ? String(f.numbers[d.kind]).trim() : '', ...(d.kind ? { kind: d.kind } : {}) })),
       createdAt: new Date().toISOString(),
     };
   }

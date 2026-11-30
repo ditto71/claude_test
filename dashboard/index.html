@@ -120,6 +120,7 @@ tr.clickable:hover td { background: var(--sunken); }
 .manual p, .manual li { line-height: 1.7; }
 .manual ol, .manual ul { margin: 6px 0 0; padding-left: 22px; display: grid; gap: 6px; }
 .manual p { margin: 6px 0; }
+.reg-numbers > summary { cursor: pointer; color: var(--accent); width: fit-content; }
 .drive-box { display: grid; gap: 8px; }
 .drive-box > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style-position: inside; }
 .drive-box > summary h3 { display: inline; }
@@ -562,7 +563,8 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
         const b = bizById(v('n-business'));
         if (!b) return;
         createTest({ businessId: b.id, business: b.name, businessCode: b.code, project: v('n-project'), requester: v('n-requester'), testName: v('n-testName'), requestDate: v('n-requestDate') || TODAY,
-          gates: { '3': v('n-g3') || null, '5': v('n-g5') || null, '8': v('n-g8') || null } });
+          gates: { '3': v('n-g3') || null, '5': v('n-g5') || null, '8': v('n-g8') || null },
+          numbers: Object.fromEntries(L.NUMBERED_DOCS.map(n => [n.key, v('n-num-' + n.key)])) });
         S.draft = {};
       } },
       h('h3', {}, '새 시험 등록'),
@@ -574,6 +576,9 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
         fld('n-testName', '시험명', 'text', true), fld('n-requestDate', '의뢰일', 'date')),
       h('div', { class: 'fields' },
         fld('n-g3', '목표일: 절차서 확정', 'date'), fld('n-g5', '목표일: 시험수행 완료', 'date'), fld('n-g8', '목표일: 성적서 발행', 'date')),
+      h('details', { class: 'reg-numbers', open: L.NUMBERED_DOCS.some(n => S.draft['n-num-' + n.key]) },
+        h('summary', {}, '문서번호 (아는 것만)'),
+        h('div', { class: 'fields', style: 'margin-top:8px' }, L.NUMBERED_DOCS.map(n => fld('n-num-' + n.key, n.label)))),
       h('div', { class: 'toolbar' }, h('button', { class: 'primary', type: 'submit' }, '등록'), h('button', { type: 'button', onclick: () => { S.creating = false; S.draft = {}; render(); } }, '취소')));
   }
 

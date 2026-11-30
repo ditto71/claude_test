@@ -621,3 +621,16 @@ test('C2: the Drive folder box folds; it starts closed once a link exists and st
   assert.equal(r.afterClick, true);
   assert.equal(r.keptOpen, true);
 });
+
+test('R1: known document numbers can be entered at registration', { skip }, async () => {
+  const num = await run(async p => {
+    await p.click('text=새 시험 등록');
+    await p.fill('#n-requester', 'Q'); await p.fill('#n-testName', '번호시험');
+    await p.selectOption('#n-business', 'b1');
+    await p.click('details.reg-numbers > summary');
+    await p.fill('#n-num-request', 'ABC-1');
+    await p.click('form.panel button[type=submit]'); await p.waitForTimeout(200);
+    return p.evaluate(() => [...window.__store.values()].find(x => x.testName === '번호시험').docs.find(d => d.kind === 'request').number);
+  });
+  assert.equal(num, 'ABC-1');
+});

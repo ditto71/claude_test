@@ -111,3 +111,11 @@ test('normalizeTest keeps document numbers', () => {
   const t = L.normalizeTest({ id: 'a', docs: [{ id: 'x', stage: 8, name: '시험성적서', number: ' C-1 ' }] });
   assert.equal(t.docs[0].number, 'C-1');
 });
+
+test('newTest puts known numbers on their documents', () => {
+  const t = L.newTest({ numbers: { request: ' ABC-1 ', certificate: 'ABC-9' } }, '2026-01-01');
+  const by = k => t.docs.find(d => d.kind === k).number;
+  assert.equal(by('request'), 'ABC-1');
+  assert.equal(by('certificate'), 'ABC-9');
+  assert.equal(by('procedure'), '');
+});
