@@ -368,7 +368,11 @@
     const base = String(name || '').replace(/\.[A-Za-z0-9]{1,6}$/, '');
     for (const [re, kind] of KIND_RES) {
       const m = re.exec(base);
-      if (m) return { kind, number: base.slice(0, m.index).replace(/^[\s_\-]+|[\s_\-]+$/g, ''), base };
+      if (m) {
+        // 관례: <문서번호> <설명> <종류> — 종류 단어 앞부분의 첫 덩어리(공백·_ 앞)가 번호
+        const before = base.slice(0, m.index).replace(/^[\s_\-]+|[\s_\-]+$/g, '');
+        return { kind, number: before.split(/[\s_]+/)[0] || '', base };
+      }
     }
     return { kind: '', number: '', base };
   }

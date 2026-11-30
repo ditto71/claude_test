@@ -198,3 +198,24 @@ test('FM5: spaced kind words are recognised without leaking into the number', ()
   assert.deepEqual([L.parseDocFileName('ABC 성적서 발행공문.pdf').kind, L.parseDocFileName('ABC 성적서 발행공문.pdf').number], ['notice', 'ABC']);
   assert.deepEqual([L.parseDocFileName('ABC_시험 성적서.pdf').kind, L.parseDocFileName('ABC_시험 성적서.pdf').number], ['certificate', 'ABC']);
 });
+
+// ---------- 실제 관례: <번호> <설명> <종류> ----------
+test('FN1: the number is the first token before the kind word, not the whole description', () => {
+  const cases = [
+    ['ABC-2026-4200-0074 시험(분석)의뢰서_설명#.pdf', 'request', 'ABC-2026-4200-0074'],
+    ['XYZ-26-6GVT-0026 Evolved SBA 프레임워크 개발(1단계) 시험절차서-v1.0#.hwp', 'procedure', 'XYZ-26-6GVT-0026'],
+    ['ABC-2026-3000-088 6G 4-1 모바일코어 시험성적서(스캔본)#.pdf', 'certificate', 'ABC-2026-3000-088'],
+    ['ABC-1_설명_시험결과서.pdf', 'result', 'ABC-1'],
+  ];
+  for (const [name, kind, number] of cases) {
+    const p = L.parseDocFileName(name);
+    assert.deepEqual([p.kind, p.number], [kind, number], name);
+  }
+});
+
+test('FN2: descriptive file names raise no number alerts when the numbers match', () => {
+  const t = T(); t.docs = t.docs.map(d => d.kind === 'procedure' ? { ...d, number: 'XYZ-26-6GVT-0026' } : d);
+  const r = L.applyDriveScan(t, [F('p', 'XYZ-26-6GVT-0026 Evolved SBA 프레임워크 개발 시험절차서-v1.0#.pdf', 3)], 'now');
+  assert.equal(doc(r, 'procedure').drive.number, 'XYZ-26-6GVT-0026');
+  assert.equal(L.driveAlerts(r).length, 0);
+});
