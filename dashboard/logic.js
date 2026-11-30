@@ -275,6 +275,27 @@
     return days > 0 ? { gate, target, days } : null;
   }
 
+  // ---------- 작업함: 다음 관문, 다음 할 일, 급한 순서 ----------
+  function nextGate(test) {
+    if (test.done) return null;
+    const gate = GATES.find(g => !(test.completed || {})[String(g.stage)]);
+    return gate ? { gate, target: (test.gates || {})[String(gate.stage)] || null } : null;
+  }
+  const STAGE_ACTION = { 2: '절차서 작성', 5: '시험 수행', 6: '결과서 검토' };
+  function nextAction(test) {
+    if (test.done) return '완료';
+    if (test.stage === 9) { const n = missingDocs(test).length; return n ? '필수 문서 ' + n + '개 보관' : '결과물 정리 확인'; }
+    const need = (test.docs || []).find(d => d.stage === test.stage && !d.optional && d.status !== 'stored');
+    if (need) return need.name + ' 올리기';
+    return STAGE_ACTION[test.stage] || '이 단계 완료';
+  }
+  function workGroups(tests, today) {
+    const left = t => { const g = nextGate(t); return g && g.target ? daysBetween(today, g.target) : Infinity; };
+    const active = tests.filter(t => !t.done).map(t => ({ t, d: left(t) }))
+      .sort((a, b) => a.d - b.d || String(a.t.createdAt).localeCompare(String(b.t.createdAt)));
+    return { urgent: active.filter(x => x.d <= 7).map(x => x.t), rest: active.filter(x => x.d > 7).map(x => x.t), done: completedList(tests) };
+  }
+
   function lateHistory(test) {
     const out = [];
     for (const gate of GATES) {
@@ -684,6 +705,7 @@
     isHttps, linkedDocs, completedList, testsToCsv, backupJson, parseBackup, normalizeTest, normalizeSettings, planImport, normalizeCode, validateBusiness, resolveBusiness, businessUsage,
     STAGES, FOLDERS, GATES, DEFAULT_DOCS, ID_FIELDS, DEFAULT_ID_FORMAT, ID_OPTIONAL, effectiveIdFormat, UNNAMED,
     sanitizeSegment, buildBaseId, assignDisplayIds, newTest,
+    nextGate, nextAction, workGroups,
     daysBetween, missingDocs, advance, completeThrough, revert, currentDelay, lateHistory,
     summarize, delayedList, groupBy, businessPerformance,
   };

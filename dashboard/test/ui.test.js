@@ -45,7 +45,8 @@ async function open() {
   await p.goto('file://' + path.join(__dirname, '..', 'index.html') + '#manage');
   await p.waitForTimeout(100);
   await p.evaluate(() => window.__seed());
-  await p.click('tr.row');
+  await p.click('.inbox-row');
+  await p.click('#expand-all');   // 기존 테스트는 모든 단계·기본 정보가 펼쳐진 상태를 전제로 한다
   return { b, p, errs };
 }
 async function run(fn) {
@@ -92,7 +93,7 @@ test('I2b: create form keeps typed values across a snapshot', { skip }, async ()
 test('I3: clicking a button right after editing a field still acts', { skip }, async () => {
   const d = await run(async p => {
     await p.click('#d-delayReason'); await p.keyboard.type('사유');
-    await p.click('text=다음 단계로');
+    await p.click('text=이 단계 완료');
     await p.waitForTimeout(500);
     return p.evaluate(() => window.__store.get('x'));
   });
@@ -171,7 +172,7 @@ test('B4: new test picks a business from the list and the ID uses its code', { s
     await p.fill('#n-requester', 'A연구원'); await p.fill('#n-testName', '빔 시험'); await p.fill('#n-requestDate', '2026-03-02');
     await p.click('form.panel button[type=submit]'); await p.waitForTimeout(200);
     const t = await p.evaluate(() => [...window.__store.values()].find(x => x.testName === '빔 시험'));
-    return [opts, t, await p.$$eval('tr.row td.id', es => es.map(e => e.textContent))];
+    return [opts, t, await p.$$eval('.inbox-row .id', es => es.map(e => e.textContent))];
   });
   assert.deepEqual(opts.slice(1), ['KOREN R&D 사업 (RNDT)', '6G시험검증사업 (6GVT)']);
   assert.equal(t.businessId, 'b2');
@@ -357,7 +358,7 @@ test('N3: search by document number filters the list', { skip }, async () => {
     await p.waitForTimeout(100);
     await p.fill('#f-search', 'tp-2026'); await p.waitForTimeout(100);
     await p.focus('#d-memo'); await p.waitForTimeout(100);
-    return p.$$eval('tr.row td.id', es => es.map(e => e.textContent));
+    return p.$$eval('.inbox-row .id', es => es.map(e => e.textContent));
   });
   assert.equal(rows.length, 1);
   assert.match(rows[0], /T$/);
@@ -449,7 +450,7 @@ test('P4: advancing a stage in the popup updates the summary behind it', { skip 
   const label = await run(async p => {
     await toSummary(p);
     await p.click('.prog');
-    await p.click('[role="dialog"] >> text=다음 단계로'); await p.waitForTimeout(250);
+    await p.click('[role="dialog"] >> text=이 단계 완료'); await p.waitForTimeout(250);
     await p.keyboard.press('Escape'); await p.waitForTimeout(80);
     return p.textContent('.prog .name');
   });
@@ -516,10 +517,11 @@ test('H1: summary and settings carry no descriptive notes next to headings', { s
 test('H2: a manual tab explains how to use the dashboard', { skip }, async () => {
   const r = await run(async p => {
     const tabs = await p.$$eval('nav a', as => as.map(a => a.textContent));
-    await p.click('nav a[href="#manual"]'); await p.waitForTimeout(100);
+    await onSettings(p);
+    await p.click('a[href="#manual"]'); await p.waitForTimeout(100);
     return { tabs, text: await p.textContent('#app'), heads: await p.$$eval('#app h2', es => es.map(e => e.textContent)) };
   });
-  assert.deepEqual(r.tabs, ['현황요약', '시험 관리', '설정', '매뉴얼']);
+  assert.deepEqual(r.tabs, ['작업', '보고', '설정']);
   for (const t of ['다음 관문의 목표일이 지난 시험', '진행 중인 시험만', '결과물 정리까지 끝난 시험', '문서번호', '전체 교체', '붙여넣기']) assert.ok(r.text.includes(t), t);
   assert.ok(r.heads.length >= 5, r.heads.join(','));
 });
@@ -533,7 +535,7 @@ test('F1: the number format section is renamed and optional parts can be uncheck
     const preview = await p.textContent('.id-preview');
     const off = await p.evaluate(() => window.__settings().idOff);
     await p.evaluate(() => { location.hash = '#manage'; }); await p.waitForTimeout(120);
-    const ids = await p.$$eval('tr.row td.id', es => es.map(e => e.textContent));
+    const ids = await p.$$eval('.inbox-row .id', es => es.map(e => e.textContent));
     return { heads, boxes, preview, off, ids };
   });
   assert.ok(r.heads.includes('시험관리 번호 형식'), r.heads.join(','));
@@ -546,7 +548,7 @@ test('F1: the number format section is renamed and optional parts can be uncheck
 
 test('T1: test numbers use the same Korean-capable font as the other columns', { skip }, async () => {
   const r = await run(async p => { await p.click('text=새 시험 등록'); return p.evaluate(() => {
-    const id = document.querySelector('tr.row td.id'), other = document.querySelector('tr.row td:nth-child(3)');
+    const id = document.querySelector('.inbox-row .id'), other = document.querySelector('.inbox-row b');
     const folders = document.querySelector('#n-folders');
     return { id: getComputedStyle(id).fontFamily, other: getComputedStyle(other).fontFamily, folders: getComputedStyle(folders).fontFamily };
   }); });
@@ -836,7 +838,7 @@ test('K1: the folder structure and its copy button live in the registration form
 test('V1: the registration form stands apart from the list with a thick amber top border', { skip }, async () => {
   const r = await run(async p => {
     await p.click('text=새 시험 등록');
-    return p.$eval('form.panel', f => ({ cls: f.className, top: getComputedStyle(f).borderTopWidth, bg: getComputedStyle(f).backgroundColor, list: getComputedStyle(document.querySelector('.scroll')).backgroundColor }));
+    return p.$eval('form.panel', f => ({ cls: f.className, top: getComputedStyle(f).borderTopWidth, bg: getComputedStyle(f).backgroundColor, list: getComputedStyle(document.querySelector('.inbox-row')).backgroundColor }));
   });
   assert.match(r.cls, /regform/);
   assert.equal(r.top, '3px');
@@ -899,7 +901,7 @@ test('NF2: registration prefills number prefixes and drops numbers left unfinish
 test('NF3: the detail view flags a number that does not fit its format', { skip }, async () => {
   const text = await run(async p => {
     await setFormats(p);
-    await p.click('tr.row'); await p.waitForTimeout(80);
+    await p.click('.inbox-row'); await p.waitForTimeout(80);
     await p.fill('#d-num-1-0', 'ABC-2026-4200-7'); await p.focus('#d-memo'); await p.waitForTimeout(250);
     return p.textContent('.stage:nth-child(1)');
   });
@@ -932,4 +934,61 @@ test('RQ6: optional documents are marked and do not block finishing stage 9', { 
   });
   assert.match(r.label, /측정 데이터\/로그\s*\(선택\)/);
   assert.equal(r.done, true);
+});
+
+// ---------- v2: 작업함 + 타임라인 ----------
+test('W1: only the current stage is open by default; other stages open on click', { skip }, async () => {
+  const r = await run(async p => {
+    await p.click('#expand-all'); await p.waitForTimeout(60);   // 기본 상태로 되돌림
+    const before = { cur: !!(await p.$('#d-c1')), other: !!(await p.$('#d-c4')), memo: await p.isVisible('#d-memo') };
+    await p.click('.stage:nth-child(4) .sthead'); await p.waitForTimeout(60);
+    return { before, after: !!(await p.$('#d-c4')) };
+  });
+  assert.deepEqual(r.before, { cur: true, other: false, memo: false });
+  assert.equal(r.after, true);
+});
+
+test('W2: the inbox groups by urgency and shows the next action', { skip }, async () => {
+  const r = await run(async p => {
+    await p.evaluate(() => {
+      const L = window.TestLogic;
+      const late = L.newTest({ business: 'B', requester: 'R', testName: '늦은시험', gates: { '3': '2020-01-01' } }, '2026-01-01');
+      const done = { ...L.newTest({ business: 'B', requester: 'R', testName: '끝난시험' }, '2026-01-01'), done: true, stage: 9, completed: { '9': '2026-01-05' } };
+      window.__store.set('late', late); window.__store.set('done', done); window.__emit();
+    });
+    await p.waitForTimeout(120);
+    return {
+      heads: await p.$$eval('.inbox .gh', es => es.map(e => e.textContent)),
+      first: await p.textContent('.inbox-row'),
+      doneBox: await p.textContent('.done-box > summary'),
+    };
+  });
+  assert.deepEqual(r.heads, ['먼저 처리할 것 1', '그 밖의 진행 중 1']);
+  assert.match(r.first, /늦은시험/);
+  assert.match(r.first, /다음: 시험의뢰서 올리기/);
+  assert.match(r.first, /지연/);
+  assert.match(r.doneBox, /완료된 시험 1건/);
+});
+
+test('W3: old addresses still open the new tabs and work is the default', { skip }, async () => {
+  const r = await run(async p => {
+    const cur = async () => p.$eval('nav a[aria-current="page"]', a => a.textContent);
+    await p.evaluate(() => { location.hash = '#summary'; }); await p.waitForTimeout(80); const a = await cur();
+    await p.evaluate(() => { location.hash = '#manage'; }); await p.waitForTimeout(80); const b = await cur();
+    await p.evaluate(() => { location.hash = ''; }); await p.waitForTimeout(80); const c = await cur();
+    return [a, b, c];
+  });
+  assert.deepEqual(r, ['보고', '작업', '작업']);
+});
+
+test('W4: on a phone the inbox shows first and a test opens over it with a way back', { skip }, async () => {
+  const r = await run(async p => {
+    await p.setViewportSize({ width: 400, height: 800 });
+    const withSel = { inbox: await p.isVisible('.inbox'), detail: await p.isVisible('#detail') };
+    await p.click('.back'); await p.waitForTimeout(80);
+    return { withSel, afterBack: { inbox: await p.isVisible('.inbox'), detail: !!(await p.$('#detail')) }, width: await p.evaluate(() => document.documentElement.scrollWidth) };
+  });
+  assert.deepEqual(r.withSel, { inbox: false, detail: true });
+  assert.deepEqual(r.afterBack, { inbox: true, detail: false });
+  assert.equal(r.width, 400);
 });
