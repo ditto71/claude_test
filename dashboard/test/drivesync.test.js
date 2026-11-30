@@ -121,3 +121,35 @@ test('normalizeTest keeps Drive fields', () => {
   assert.deepEqual(n.driveIgnored, ['u']);
   assert.equal(n.docs.find(d => d.kind === 'certificate').drive.fileId, 'f2');
 });
+
+// ---------- Task 3: Drive 폴더 읽기 ----------
+const FOLDER = 'application/vnd.google-apps.folder';
+const item = (id, title, parentId, mimeType = 'application/pdf', modifiedTime = '2026-11-01T00:00:00Z') =>
+  ({ id, title, parentId, mimeType, modifiedTime, viewUrl: 'https://drive.google.com/file/d/' + id + '/view' });
+
+test('readDriveTree resolves stages through nested folders and pages', async () => {
+  const calls = [];
+  const pages = [
+    { files: [item('s3', '03_절차서확정', 'TOP', FOLDER), item('sub', '참고', 's3', FOLDER), item('a', 'A 시험절차서.pdf', 's3')], nextPageToken: 'p2' },
+    { files: [item('b', '참고자료.pdf', 'sub'), item('c', '목록.xlsx', 'TOP')] },
+  ];
+  const callTool = async (server, tool, input) => { calls.push({ server, tool, input }); return { payload: pages[calls.length - 1] }; };
+  const r = await L.readDriveTree(callTool, 'TOP');
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.files.map(f => [f.id, f.stage]), [['a', 3], ['b', 3], ['c', null]]);
+  assert.equal(r.files[0].name, 'A 시험절차서.pdf');
+  assert.equal(r.files[0].url, 'https://drive.google.com/file/d/a/view');
+  assert.equal(r.files[0].modified, '2026-11-01T00:00:00Z');
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].input.pageToken, 'p2');
+  assert.equal(calls[0].server, 'Google Drive');
+  assert.equal(calls[0].tool, 'search_files');
+  assert.equal(calls[0].input.excludeContentSnippets, true);
+  assert.match(calls[0].input.query, /'TOP' in ancestors/);
+  assert.match(calls[0].input.query, /trashed = false/);
+});
+
+test('readDriveTree reports a refused call', async () => {
+  const r = await L.readDriveTree(async () => { throw { code: 'needs_reauth', message: 'x' }; }, 'TOP');
+  assert.deepEqual([r.ok, r.code], [false, 'needs_reauth']);
+});

@@ -336,6 +336,39 @@
     return n >= 1 && n <= 9 ? n : null;
   }
 
+  // ---------- Drive 폴더 읽기: 이름·위치·수정 시각·링크만 (내용은 읽지 않음) ----------
+  async function readDriveTree(callTool, topId) {
+    const items = [];
+    let pageToken;
+    try {
+      for (let page = 0; page < 20; page++) {
+        const input = { query: "'" + topId + "' in ancestors and trashed = false", pageSize: 100, excludeContentSnippets: true };
+        if (pageToken) input.pageToken = pageToken;
+        const res = await callTool(DRIVE_SERVER, 'search_files', input);
+        const p = (res && res.payload) || {};
+        items.push(...(Array.isArray(p.files) ? p.files : []));
+        pageToken = p.nextPageToken;
+        if (!pageToken) break;
+      }
+    } catch (e) { return { ok: false, code: (e && e.code) || 'upstream_error', message: (e && e.message) || '' }; }
+    const folders = new Map(items.filter(f => f.mimeType === FOLDER_MIME).map(f => [f.id, f]));
+    const stageOf = parentId => {
+      let id = parentId, guard = 0;
+      while (id && id !== topId && guard++ < 50) {
+        const f = folders.get(id);
+        if (!f) return null;
+        if (f.parentId === topId) return folderStage(f.title);
+        id = f.parentId;
+      }
+      return null;
+    };
+    const files = items.filter(f => f.mimeType !== FOLDER_MIME && f.id).map(f => ({
+      id: f.id, name: String(f.title || ''), url: isHttps(f.viewUrl) ? f.viewUrl : 'https://drive.google.com/file/d/' + f.id + '/view',
+      modified: String(f.modifiedTime || ''), stage: stageOf(f.parentId),
+    }));
+    return { ok: true, files };
+  }
+
   // ---------- Drive 확인 결과를 문서에 반영 (원칙: Drive가 정본, 현황판은 읽기만) ----------
   const squash = v => String(v == null ? '' : v).replace(/[\s_\-]/g, '').toLowerCase();
   function kindStage(kind) { const n = NUMBERED_DOCS.find(x => x.key === kind); return n ? n.stage : null; }
@@ -572,7 +605,7 @@
 
   const api = {
     DRIVE_SERVER, parseFolderId, createTestFolders, parseDocFileName, folderStage,
-    matchDriveFiles, applyDriveScan, driveAlerts, linkDriveFile, ignoreDriveFile, addDocFromDriveFile,
+    readDriveTree, matchDriveFiles, applyDriveScan, driveAlerts, linkDriveFile, ignoreDriveFile, addDocFromDriveFile,
     NUMBERED_DOCS, isNumberedDoc, docNumbers, migrateDocs, findDuplicateNumber, matchesSearch,
     isHttps, linkedDocs, completedList, testsToCsv, backupJson, parseBackup, normalizeTest, normalizeSettings, planImport, normalizeCode, validateBusiness, resolveBusiness, businessUsage,
     STAGES, FOLDERS, GATES, DEFAULT_DOCS, ID_FIELDS, DEFAULT_ID_FORMAT, ID_OPTIONAL, effectiveIdFormat, UNNAMED,
