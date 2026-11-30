@@ -153,3 +153,48 @@ test('readDriveTree reports a refused call', async () => {
   const r = await L.readDriveTree(async () => { throw { code: 'needs_reauth', message: 'x' }; }, 'TOP');
   assert.deepEqual([r.ok, r.code], [false, 'needs_reauth']);
 });
+
+// ---------- 검토 지적 재현 ----------
+test('FI1: an expected number does not match a longer number that contains it', () => {
+  const t = T(); t.docs = t.docs.map(d => d.kind === 'request' ? { ...d, number: 'ABC-1' } : d.kind === 'certificate' ? { ...d, number: 'ABC-12' } : d);
+  const r = L.applyDriveScan(t, [F('c', 'ABC-12 시험성적서.pdf', 8)], 'now');
+  assert.equal(doc(r, 'certificate').drive.fileId, 'c');
+  assert.equal(doc(r, 'request').drive, undefined);
+  assert.equal(L.driveAlerts(r).length, 0);
+});
+
+test('FI2a: a draft in its own stage folder links the stage document even when its name has commas', () => {
+  const r = L.applyDriveScan(T(), [F('d6', 'ABC 결과서 초안.hwp', 6)], 'now');
+  const six = r.docs.find(d => d.stage === 6);
+  assert.equal(six.drive.fileId, 'd6');
+  assert.equal(doc(r, 'result').drive, undefined);
+});
+
+test('FI2b: a linked file can be unlinked back to the unknown list', () => {
+  let t = L.applyDriveScan(T(), [F('c', 'A 시험성적서.pdf', 8)], 'now');
+  t = L.unlinkDriveFile(t, 'c');
+  assert.equal(doc(t, 'certificate').drive, undefined);
+  assert.ok(L.driveAlerts(t).some(a => a.type === 'unmatched' && a.file.id === 'c'));
+  t = L.linkDriveFile(t, 'c', doc(t, 'certificate').id);
+  assert.equal(doc(t, 'certificate').drive.fileId, 'c');
+});
+
+test('FI3a: readDriveTree removes files repeated across pages', async () => {
+  const pages = [{ files: [item('a', 'A 시험의뢰서.pdf', 'TOP')], nextPageToken: 'p2' }, { files: [item('a', 'A 시험의뢰서.pdf', 'TOP')] }];
+  let n = 0;
+  const r = await L.readDriveTree(async () => ({ payload: pages[n++] }), 'TOP');
+  assert.equal(r.files.length, 1);
+  assert.equal(r.truncated, false);
+});
+
+test('FI3b: readDriveTree says when it stopped at the page cap', async () => {
+  let n = 0;
+  const r = await L.readDriveTree(async () => ({ payload: { files: [item('x' + n++, 'f.pdf', 'TOP')], nextPageToken: 'more' } }), 'TOP');
+  assert.equal(r.ok, true);
+  assert.equal(r.truncated, true);
+});
+
+test('FM5: spaced kind words are recognised without leaking into the number', () => {
+  assert.deepEqual([L.parseDocFileName('ABC 성적서 발행공문.pdf').kind, L.parseDocFileName('ABC 성적서 발행공문.pdf').number], ['notice', 'ABC']);
+  assert.deepEqual([L.parseDocFileName('ABC_시험 성적서.pdf').kind, L.parseDocFileName('ABC_시험 성적서.pdf').number], ['certificate', 'ABC']);
+});

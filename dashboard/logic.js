@@ -323,11 +323,13 @@
     ['시험성적서', 'certificate'], ['성적서', 'certificate'],
     ['공문', 'notice'],
   ];
+  // 종류 단어 글자 사이의 띄어쓰기·밑줄은 허용한다(예: "성적서 발행공문", "시험_성적서")
+  const KIND_RES = KIND_WORDS.map(([word, kind]) => [new RegExp(word.split('').join('[\\s_]*')), kind]);
   function parseDocFileName(name) {
     const base = String(name || '').replace(/\.[A-Za-z0-9]{1,6}$/, '');
-    for (const [word, kind] of KIND_WORDS) {
-      const i = base.indexOf(word);
-      if (i >= 0) return { kind, number: base.slice(0, i).replace(/^[\s_\-]+|[\s_\-]+$/g, ''), base };
+    for (const [re, kind] of KIND_RES) {
+      const m = re.exec(base);
+      if (m) return { kind, number: base.slice(0, m.index).replace(/^[\s_\-]+|[\s_\-]+$/g, ''), base };
     }
     return { kind: '', number: '', base };
   }
@@ -363,15 +365,24 @@
       }
       return null;
     };
-    const files = items.filter(f => f.mimeType !== FOLDER_MIME && f.id).map(f => ({
+    const seen = new Set();
+    const files = items.filter(f => f.mimeType !== FOLDER_MIME && f.id && !seen.has(f.id) && seen.add(f.id)).map(f => ({
       id: f.id, name: String(f.title || ''), url: isHttps(f.viewUrl) ? f.viewUrl : 'https://drive.google.com/file/d/' + f.id + '/view',
       modified: String(f.modifiedTime || ''), stage: stageOf(f.parentId),
     }));
-    return { ok: true, files };
+    return { ok: true, files, truncated: !!pageToken };
   }
 
   // ---------- Drive 확인 결과를 문서에 반영 (원칙: Drive가 정본, 현황판은 읽기만) ----------
   const squash = v => String(v == null ? '' : v).replace(/[\s_\-]/g, '').toLowerCase();
+  // 번호가 파일 이름에 "독립된 덩어리"로 있을 때만 일치(ABC-1이 ABC-12 안에서 잡히지 않게)
+  function numberIn(name, number) {
+    const parts = String(number).trim().split(/[\s_\-]+/).filter(Boolean).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    if (!parts.length) return false;
+    return new RegExp('(^|[^A-Za-z0-9])' + parts.join('[\\s_\\-]*') + '(?![A-Za-z0-9])', 'i').test(String(name));
+  }
+  // 추가 문서 이름은 쉼표·빗금·괄호로 나눈 덩어리 중 하나만 들어 있어도 일치
+  function nameTokens(name) { return String(name).split(/[,/()·]/).map(squash).filter(x => x.length >= 2); }
   function kindStage(kind) { const n = NUMBERED_DOCS.find(x => x.key === kind); return n ? n.stage : null; }
 
   // 파일마다 연결할 문서를 정한다. 순서: 사용자 연결 → 기대 문서번호 → 종류 단어(같은 단계) → 추가 문서 이름 → 종류 단어(다른 단계)
@@ -385,14 +396,16 @@
     for (const file of files || []) {
       const p = parseDocFileName(file.name);
       const nameKey = squash(file.name);
+      if (links[file.id] === '') { unmatched.push(file); continue; }   // 사용자가 연결을 끊은 파일
       const linked = links[file.id] && docs.find(d => d.id === links[file.id]);
       if (linked) { assign(linked, file, p.number); continue; }
       if (ignored.has(file.id)) continue;
-      const byNumber = docs.find(d => d.number && nameKey.includes(squash(d.number)));
+      const byNumber = docs.find(d => d.number && p.number && squash(d.number) === squash(p.number))
+        || docs.filter(d => d.number && numberIn(file.name, d.number)).sort((a, b) => squash(b.number).length - squash(a.number).length)[0];
       if (byNumber) { assign(byNumber, file, p.number || String(byNumber.number).trim()); continue; }
       const byKind = p.kind ? docs.find(d => kindOf(d) === p.kind) : null;
       if (byKind && (file.stage == null || file.stage === kindStage(p.kind))) { assign(byKind, file, p.number); continue; }
-      const byName = docs.filter(d => !kindOf(d) && d.name && d.stage === file.stage && nameKey.includes(squash(d.name)))
+      const byName = docs.filter(d => !kindOf(d) && d.name && d.stage === file.stage && nameTokens(d.name).some(tk => nameKey.includes(tk)))
         .sort((a, b) => squash(b.name).length - squash(a.name).length)[0];
       if (byName) { assign(byName, file, ''); continue; }
       if (byKind) { assign(byKind, file, p.number); continue; }
@@ -444,6 +457,9 @@
   const rescan = t => applyDriveScan(t, t.driveFiles || [], t.driveCheckedAt);
   function linkDriveFile(test, fileId, docId) {
     return rescan({ ...test, driveLinks: { ...(test.driveLinks || {}), [fileId]: docId }, driveIgnored: (test.driveIgnored || []).filter(x => x !== fileId) });
+  }
+  function unlinkDriveFile(test, fileId) {
+    return rescan({ ...test, driveLinks: { ...(test.driveLinks || {}), [fileId]: '' } });
   }
   function ignoreDriveFile(test, fileId) {
     const ig = test.driveIgnored || [];
@@ -606,7 +622,7 @@
 
   const api = {
     DRIVE_SERVER, parseFolderId, createTestFolders, parseDocFileName, folderStage,
-    readDriveTree, matchDriveFiles, applyDriveScan, driveAlerts, linkDriveFile, ignoreDriveFile, addDocFromDriveFile,
+    readDriveTree, matchDriveFiles, applyDriveScan, driveAlerts, linkDriveFile, unlinkDriveFile, ignoreDriveFile, addDocFromDriveFile,
     NUMBERED_DOCS, isNumberedDoc, docNumbers, migrateDocs, findDuplicateNumber, matchesSearch,
     isHttps, linkedDocs, completedList, testsToCsv, backupJson, parseBackup, normalizeTest, normalizeSettings, planImport, normalizeCode, validateBusiness, resolveBusiness, businessUsage,
     STAGES, FOLDERS, GATES, DEFAULT_DOCS, ID_FIELDS, DEFAULT_ID_FORMAT, ID_OPTIONAL, effectiveIdFormat, UNNAMED,

@@ -132,6 +132,9 @@ tr.clickable:hover td { background: var(--sunken); }
 .drive-box[open] > summary::before { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .drive-box > summary::before { transition: none; } }
 .drive-box > :not(summary) + :not(summary) { margin-top: 8px; }
+.linked-files > summary { cursor: pointer; color: var(--accent); width: fit-content; font-size: 13px; }
+.linked-files ul { display: grid; gap: 6px; margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
+.linked-files select, .linked-files button { font-size: 12.5px; padding: 3px 6px; margin-left: 4px; }
 .doc-actual { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
 .drive-alerts ul { display: grid; gap: 8px; }
 .drive-alerts .toolbar input, .drive-alerts .toolbar select { font-size: 12.5px; padding: 3px 6px; }
@@ -273,7 +276,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
   // ---------- 상태 ----------
   const S = {
     db: null, canEdit: false, loading: true, error: '',
-    tests: [], settings: { idFormat: L.DEFAULT_ID_FORMAT.slice(), idOff: [], driveParent: '', businesses: [] }, mcp: null, driveBusy: {}, driveMsg: {}, driveParentError: '', bizError: '', downloads: null, exportMsg: '', importPreview: null, importConfirm: false, importing: false, importMsg: '',
+    tests: [], settings: { idFormat: L.DEFAULT_ID_FORMAT.slice(), idOff: [], driveParent: '', businesses: [] }, mcp: null, driveBusy: {}, driveMsg: {}, driveParentError: '', driveConfirmEmpty: {}, bizError: '', downloads: null, exportMsg: '', importPreview: null, importConfirm: false, importing: false, importMsg: '',
     view: 'summary', groupKey: 'project',
     perfFrom: '', perfTo: '',
     filter: { business: '', project: '', status: '', q: '' },
@@ -643,13 +646,32 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
     S.driveBusy[id] = true; S.driveMsg[id] = 'Drive를 읽는 중…'; render();
     const r = await L.readDriveTree((server, tool, input) => S.mcp.callTool(server, tool, input), top);
     S.driveBusy[id] = false;
-    if (r.ok) {
+    if (!r.ok) S.driveMsg[id] = driveErrorText(r.code, r.message);
+    else if (r.truncated) S.driveMsg[id] = 'Drive 파일이 너무 많아(2000개 넘음) 일부만 읽었습니다. 연결이 잘못 풀릴 수 있어 반영하지 않았습니다.';
+    else {
       const c = current(id);
-      if (c) { const next = L.applyDriveScan(c, r.files, new Date().toISOString()); saveTest(next); driveOpen.delete(id);
-        const n = L.driveAlerts(next).length;
-        S.driveMsg[id] = 'Drive 파일 ' + r.files.length + '개를 확인했습니다.' + (n ? ' 확인이 필요한 항목이 ' + n + '개 있습니다.' : ''); }
-    } else S.driveMsg[id] = driveErrorText(r.code, r.message);
+      // 결과가 비었는데 연결된 문서가 있으면 묻는다(방금 옮긴 파일은 Drive 검색에 늦게 보일 수 있음)
+      if (c && !r.files.length && (c.docs || []).some(d => d.drive)) { S.driveConfirmEmpty[id] = true; S.driveMsg[id] = ''; }
+      else if (c) applyScan(id, r.files);
+    }
     render();
+  }
+  function applyScan(id, files) {
+    const c = current(id); if (!c) return;
+    const next = L.applyDriveScan(c, files, new Date().toISOString());
+    saveTest(next); driveOpen.delete(id); S.driveConfirmEmpty[id] = false;
+    const n = L.driveAlerts(next).length;
+    S.driveMsg[id] = 'Drive 파일 ' + files.length + '개를 확인했습니다.' + (n ? ' 확인이 필요한 항목이 ' + n + '개 있습니다.' : '');
+  }
+  function linkedFilesView(t, ro, upd) {
+    const linked = (t.docs || []).filter(d => d.drive);
+    if (!linked.length || ro) return null;
+    return h('details', { class: 'linked-files' }, h('summary', {}, '연결된 파일 ' + linked.length + '개 (잘못 연결됐으면 여기서 바꾸기)'),
+      h('ul', {}, linked.map(d => { const k = d.drive.fileId; return h('li', { class: 'linked-file', 'data-file': k },
+        safeLink(d.drive.url, d.drive.name) || d.drive.name, ' → ',
+        h('select', { id: 'lf-doc-' + k, 'aria-label': '연결할 문서' }, (t.docs || []).map(x => h('option', { value: x.id, selected: x.id === d.id }, x.stage + '단계 ' + x.name))),
+        h('button', { type: 'button', class: 'relink', onclick: () => { const did = document.getElementById('lf-doc-' + k).value; upd(c => L.linkDriveFile(c, k, did)); render(); } }, '연결 바꾸기'),
+        h('button', { type: 'button', class: 'unlink', onclick: () => { upd(c => L.unlinkDriveFile(c, k)); render(); } }, '연결 끊기')); })));
   }
   function driveAlertsView(t, ro, upd) {
     const alerts = L.driveAlerts(t);
@@ -657,8 +679,8 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
     const docName = id => { const d = (t.docs || []).find(x => x.id === id); return d ? d.stage + '단계 ' + d.name : id; };
     const items = alerts.map(a => {
       if (a.type === 'number') return h('li', {}, docName(a.docId) + ': 받아 둔 번호 ' + a.expected + '와 파일 이름의 번호 ' + a.actual + '가 다릅니다. Drive의 파일 이름이나 받아 둔 번호를 확인하세요.');
-      if (a.type === 'folder') return h('li', {}, docName(a.docId) + ': 파일이 ' + a.fileStage + '단계 폴더에 있습니다. Drive에서 알맞은 단계 폴더로 옮기세요.');
-      if (a.type === 'lost') return h('li', {}, a.name + ': 연결됐던 파일을 Drive에서 찾을 수 없습니다.');
+      if (a.type === 'folder') return h('li', {}, docName(a.docId) + ': 파일이 ' + a.fileStage + '단계 폴더에 있습니다. Drive에서 알맞은 단계 폴더로 옮기거나, 잘못 연결됐으면 아래 "연결된 파일"에서 바꾸세요.');
+      if (a.type === 'lost') return h('li', {}, a.name + ': 연결됐던 파일을 Drive에서 찾을 수 없습니다. 방금 옮겼다면 잠시 뒤 다시 확인하세요.');
       const f = a.file, k = f.id;
       const guess = L.parseDocFileName(f.name).base;
       return h('li', { class: 'alert-unmatched', 'data-file': k },
@@ -758,7 +780,12 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
           !ro && S.mcp && !t.driveUrl ? h('button', { type: 'button', class: 'primary', disabled: !!S.driveBusy[t.id], onclick: () => createDriveFolders(t.id, displayId) }, S.driveBusy[t.id] ? '만드는 중…' : 'Drive에 폴더 만들기') : null,
           h('button', { type: 'button', onclick: e => copy(folders, e.currentTarget) }, '폴더 구조 복사')),
         S.driveMsg[t.id] ? h('p', { class: 'drive-msg', role: 'status' }, S.driveMsg[t.id]) : null,
+        S.driveConfirmEmpty[t.id] ? h('div', { class: 'drive-empty-confirm notice confirm', role: 'alert' },
+          h('span', {}, 'Drive에서 파일을 하나도 찾지 못했습니다. 방금 옮기거나 올린 파일은 잠시 뒤에 보일 수 있습니다. 그래도 반영하면 연결된 문서 ' + (t.docs || []).filter(d => d.drive).length + '개의 연결이 풀립니다.'),
+          h('button', { type: 'button', class: 'danger', onclick: () => { applyScan(t.id, []); render(); } }, '그래도 반영'),
+          h('button', { type: 'button', onclick: () => { S.driveConfirmEmpty[t.id] = false; render(); } }, '취소')) : null,
         driveAlertsView(t, ro, upd),
+        linkedFilesView(t, ro, upd),
         h('pre', { class: 'folders' }, folders)),
       h('div', { style: 'display:grid;gap:8px' }, h('h3', {}, '단계별 완료일과 문서'), h('div', { class: 'stages' }, stageCards)),
       h('label', {}, '메모', h('textarea', { id: 'd-memo', disabled: ro, onchange: e => upd({ memo: e.target.value.trim() }) }, t.memo || '')),

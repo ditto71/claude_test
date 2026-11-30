@@ -731,3 +731,34 @@ test('S6: Drive check is reachable while the Drive box is folded and does not un
   assert.equal(r.stillFolded, true);
   assert.notEqual(r.checked, '2026-11-01T00:00:00Z');
 });
+
+test('FU2: a linked file can be moved to another document from the Drive box', { skip }, async () => {
+  const r = await run(async p => {
+    await withDrive(p, [ditem('s8', '08_성적서발행', 'TOPID123456', DFOLDER), ditem('c1', 'ABC-9 시험성적서.pdf', 's8')]);
+    await checkDrive(p);
+    if (!(await p.$eval('details.drive-box', d => d.open))) await p.click('details.drive-box > summary');
+    await p.click('details.linked-files > summary');
+    await p.selectOption('#lf-doc-c1', '8-10');
+    await p.click('.linked-file[data-file="c1"] button.relink'); await p.waitForTimeout(250);
+    const t = await p.evaluate(() => window.__store.get('x'));
+    return { notice: t.docs.find(d => d.id === '8-10').drive, cert: t.docs.find(d => d.id === '8-9').drive };
+  });
+  assert.equal(r.notice.fileId, 'c1');
+  assert.equal(r.cert, undefined);
+});
+
+test('FU3: an empty Drive result does not drop existing links without asking', { skip }, async () => {
+  const r = await run(async p => {
+    await withDrive(p, [ditem('s8', '08_성적서발행', 'TOPID123456', DFOLDER), ditem('c1', 'ABC-9 시험성적서.pdf', 's8')]);
+    await checkDrive(p);
+    await p.evaluate(() => { window.__driveItems = []; });
+    await p.click('button.drive-check'); await p.waitForTimeout(250);
+    const kept = await p.evaluate(() => !!window.__store.get('x').docs.find(d => d.id === '8-9').drive);
+    const ask = await p.textContent('.drive-empty-confirm');
+    await p.click('.drive-empty-confirm button.danger'); await p.waitForTimeout(250);
+    return { kept, ask, after: await p.evaluate(() => !!window.__store.get('x').docs.find(d => d.id === '8-9').drive) };
+  });
+  assert.equal(r.kept, true);
+  assert.match(r.ask, /하나도/);
+  assert.equal(r.after, false);
+});
