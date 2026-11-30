@@ -598,3 +598,26 @@ test('G3: a missing Google Drive connector is explained and nothing is saved', {
   assert.match(r.msg, /Google Drive/);
   assert.equal(r.url, '');
 });
+
+test('C2: the Drive folder box folds; it starts closed once a link exists and stays as the user left it', { skip }, async () => {
+  const r = await run(async p => {
+    const emptyOpen = await p.$eval('details.drive-box', d => d.open);
+    await p.evaluate(() => { const t = window.__store.get('x'); t.driveUrl = 'https://drive.google.com/drive/folders/F0'; window.__emit(); });
+    await p.waitForTimeout(120);
+    const linkedOpen = await p.$eval('details.drive-box', d => d.open);
+    const summary = await p.textContent('details.drive-box > summary');
+    const hiddenInput = await p.isVisible('#d-driveUrl');
+    await p.click('details.drive-box > summary'); await p.waitForTimeout(60);
+    const afterClick = await p.isVisible('#d-driveUrl');
+    await p.fill('#d-memo', 'm'); await p.focus('#d-delayReason'); await p.waitForTimeout(250);
+    const keptOpen = await p.$eval('details.drive-box', d => d.open);
+    return { emptyOpen, linkedOpen, summary, hiddenInput, afterClick, keptOpen };
+  });
+  assert.equal(r.emptyOpen, true);
+  assert.equal(r.linkedOpen, false);
+  assert.match(r.summary, /Drive 폴더/);
+  assert.match(r.summary, /연결됨/);
+  assert.equal(r.hiddenInput, false);
+  assert.equal(r.afterClick, true);
+  assert.equal(r.keptOpen, true);
+});

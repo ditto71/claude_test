@@ -120,6 +120,15 @@ tr.clickable:hover td { background: var(--sunken); }
 .manual p, .manual li { line-height: 1.7; }
 .manual ol, .manual ul { margin: 6px 0 0; padding-left: 22px; display: grid; gap: 6px; }
 .manual p { margin: 6px 0; }
+.drive-box { display: grid; gap: 8px; }
+.drive-box > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style-position: inside; }
+.drive-box > summary h3 { display: inline; }
+.drive-box[open] > summary { margin-bottom: 8px; }
+.drive-box > summary::-webkit-details-marker { display: none; }
+.drive-box > summary::before { content: '▸'; color: var(--muted); font-size: 14px; transition: transform .15s; }
+.drive-box[open] > summary::before { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .drive-box > summary::before { transition: none; } }
+.drive-box > :not(summary) + :not(summary) { margin-top: 8px; }
 .drive-msg { margin: 0; font-size: 13px; color: var(--fg); }
 .import-drop { border: 1px dashed var(--line); border-radius: var(--r); padding: 10px; }
 .import-paste summary { cursor: pointer; color: var(--accent); width: fit-content; }
@@ -612,6 +621,10 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
     render();
   }
 
+  // Drive 폴더 영역 접기: 사용자가 바꾼 상태를 기억하고, 처음에는 링크가 없을 때만 펼친다
+  const driveOpen = new Map();
+  function driveBoxOpen(t) { return driveOpen.has(t.id) ? driveOpen.get(t.id) : !t.driveUrl; }
+
   function detail(t, displayId) {
     const ro = !S.canEdit;
     const cur = () => current(t.id) || t;
@@ -677,8 +690,8 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
       S.blocked && S.blocked.id === t.id ? h('div', { class: 'notice', role: 'alert' }, '아직 Drive에 보관되지 않은 문서가 있어 완료할 수 없습니다.',
         h('ul', {}, S.blocked.missing.map(d => h('li', {}, d.stage + '단계 · ' + d.name + ' (' + (d.status === 'wip' ? '작성중' : '미작성') + ')')))) : null,
       h('label', {}, '지연 사유', h('textarea', { id: 'd-delayReason', disabled: ro, onchange: e => upd({ delayReason: e.target.value.trim() }) }, t.delayReason || '')),
-      h('div', { style: 'display:grid;gap:8px' },
-        h('h3', {}, 'Drive 폴더'),
+      h('details', { class: 'drive-box', open: driveBoxOpen(t), ontoggle: e => { if (e.target.open !== driveBoxOpen(t)) driveOpen.set(t.id, e.target.open); } },
+        h('summary', {}, h('h3', {}, 'Drive 폴더'), h('span', { class: 'chip ' + (t.driveUrl ? 'ok' : '') }, t.driveUrl ? '연결됨' : '미연결')),
         h('label', {}, '폴더 링크', h('input', { id: 'd-driveUrl', type: 'url', placeholder: 'https://drive.google.com/…', value: t.driveUrl || '', disabled: ro, onchange: e => upd({ driveUrl: e.target.value.trim() }) })),
         safeLink(t.driveUrl, 'Drive 폴더 열기'),
         h('div', { class: 'toolbar' },
