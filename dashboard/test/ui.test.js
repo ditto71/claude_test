@@ -842,3 +842,21 @@ test('V1: the registration form stands apart from the list with a thick amber to
   assert.equal(r.top, '3px');
   assert.notEqual(r.bg, r.list);
 });
+
+test('V2: folder creation option is larger and the folder structure folds (closed by default)', { skip }, async () => {
+  const r = await run(async p => {
+    await setParent(p);
+    await p.click('text=새 시험 등록');
+    const size = await p.$eval('#n-make-folder', el => parseFloat(getComputedStyle(el.closest('label')).fontSize));
+    const closed = !(await p.$eval('details.reg-folders', d => d.open));
+    const preVisible = await p.isVisible('#n-folders');
+    const copyVisible = await p.isVisible('details.reg-folders > summary >> text=폴더 구조 복사');
+    await p.click('details.reg-folders > summary h3'); await p.waitForTimeout(60);
+    return { size, closed, preVisible, copyVisible, opened: await p.isVisible('#n-folders') };
+  });
+  assert.ok(r.size >= 15, String(r.size));
+  assert.equal(r.closed, true);
+  assert.equal(r.preVisible, false);
+  assert.equal(r.copyVisible, true);
+  assert.equal(r.opened, true);
+});

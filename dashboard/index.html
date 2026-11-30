@@ -123,7 +123,15 @@ tr.clickable:hover td { background: var(--sunken); }
 /* 새 시험 등록: 목록과 구분되게 굵은 앰버 윗선 + 옅은 앰버 바탕 (시안 A) */
 .panel.regform { --reg-accent: var(--signal, var(--accent)); background: color-mix(in srgb, var(--reg-accent) 7%, var(--surface)); border: 1px solid color-mix(in srgb, var(--reg-accent) 45%, var(--line)); border-top: 3px solid var(--reg-accent); }
 .reg-drive { display: grid; gap: 8px; }
-.reg-folders { display: grid; gap: 6px; }
+.reg-drive .use-part { font-size: 15.5px; font-weight: 500; }
+.reg-drive .use-part input { width: 18px; height: 18px; }
+.reg-folders > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.reg-folders > summary::-webkit-details-marker { display: none; }
+.reg-folders > summary::before { content: '▸'; color: var(--muted); transition: transform .15s; }
+.reg-folders[open] > summary::before { transform: rotate(90deg); }
+.reg-folders > summary h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.reg-folders[open] > summary { margin-bottom: 8px; }
+
 .reg-numbers > summary { cursor: pointer; color: var(--accent); width: fit-content; }
 .drive-box { display: grid; gap: 8px; }
 .drive-box > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style-position: inside; }
@@ -616,9 +624,10 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
           'Drive에 폴더 만들기 (상위폴더 지정은 설정에서)')
           : S.mcp ? h('p', { class: 'hint', style: 'margin:0' }, 'Drive에 폴더 만들기: 설정에서 상위 폴더를 지정하면 쓸 수 있습니다.') : null,
         !S.mcp || !S.settings.driveParent || S.draft['n-make-folder'] === false ? fld('n-driveUrl', '기존 Drive 폴더 링크 (선택)', 'url') : null),
-      h('div', { class: 'reg-folders' },
-        h('div', { class: 'toolbar', style: 'margin:0' }, h('strong', {}, '폴더 구조'),
-          h('button', { type: 'button', onclick: e => copy(regFolderText(), e.currentTarget) }, '폴더 구조 복사')),
+      h('details', { class: 'reg-folders', open: !!S.draft.regFoldersOpen, ontoggle: e => { S.draft.regFoldersOpen = e.target.open; } },
+        h('summary', {}, h('h3', {}, '폴더 구조'),
+          // 접힌 상태에서도 복사할 수 있게 제목 줄에 둔다(누르면 접힘 상태는 그대로)
+          h('button', { type: 'button', onclick: e => { e.preventDefault(); e.stopPropagation(); copy(regFolderText(), e.currentTarget); } }, '폴더 구조 복사')),
         h('pre', { class: 'folders', id: 'n-folders' }, regFolderText())),
       h('details', { class: 'reg-numbers', open: L.NUMBERED_DOCS.some(n => S.draft['n-num-' + n.key]) },
         h('summary', {}, '문서번호 (아는 것만)'),
