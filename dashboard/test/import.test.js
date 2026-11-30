@@ -59,7 +59,7 @@ test('planImport replace deletes tests missing from backup and takes backup sett
   const p = L.planImport([mkT('a'), mkT('b')], { idFormat: L.DEFAULT_ID_FORMAT, businesses: biz }, { tests: [mkT('b')], settings: bs }, 'replace');
   assert.deepEqual(p.deletes, ['a']);
   assert.equal(p.summary.deleted, 1);
-  assert.deepEqual(p.settings, bs);
+  assert.deepEqual(p.settings, { ...bs, idOff: [] });
 });
 
 test('planImport merge refuses a business code clash under a different id', () => {

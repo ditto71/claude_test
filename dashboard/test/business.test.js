@@ -52,3 +52,18 @@ test('newTest stores businessId and copies', () => {
   assert.equal(t.businessCode, 'RNDT');
   assert.equal(t.business, 'KOREN R&D 사업');
 });
+
+test('effectiveIdFormat drops unchecked optional parts only', () => {
+  const fmt = ['year', 'businessCode', 'requester', 'testName'];
+  assert.deepEqual(L.effectiveIdFormat({ idFormat: fmt }), fmt);
+  assert.deepEqual(L.effectiveIdFormat({ idFormat: fmt, idOff: ['testName'] }), ['year', 'businessCode', 'requester']);
+  assert.deepEqual(L.effectiveIdFormat({ idFormat: fmt, idOff: ['year', 'businessCode', 'requester', 'testName'] }), ['year', 'businessCode']);
+  assert.deepEqual(L.effectiveIdFormat({}), L.DEFAULT_ID_FORMAT);
+  assert.deepEqual(L.ID_OPTIONAL, ['requester', 'testName']);
+});
+
+test('normalizeSettings keeps only optional parts in idOff', () => {
+  const s = L.normalizeSettings({ idFormat: ['year', 'businessCode', 'requester', 'testName'], idOff: ['testName', 'year', 'bogus'], businesses: [] });
+  assert.deepEqual(s.idOff, ['testName']);
+  assert.deepEqual(L.normalizeSettings({}).idOff, []);
+});

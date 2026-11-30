@@ -514,3 +514,23 @@ test('H2: a manual tab explains how to use the dashboard', { skip }, async () =>
   for (const t of ['다음 관문의 목표일이 지난 시험', '진행 중인 시험만', '결과물 정리까지 끝난 시험', '문서번호', '전체 교체', '붙여넣기']) assert.ok(r.text.includes(t), t);
   assert.ok(r.heads.length >= 5, r.heads.join(','));
 });
+
+test('F1: the number format section is renamed and optional parts can be unchecked', { skip }, async () => {
+  const r = await run(async p => {
+    await onSettings(p);
+    const heads = await p.$$eval('section > h2', es => es.map(e => e.textContent));
+    const boxes = await p.$$eval('.order input[type=checkbox]', es => es.map(e => e.id));
+    await p.uncheck('#id-use-testName'); await p.waitForTimeout(120);
+    const preview = await p.textContent('.id-preview');
+    const off = await p.evaluate(() => window.__settings().idOff);
+    await p.evaluate(() => { location.hash = '#manage'; }); await p.waitForTimeout(120);
+    const ids = await p.$$eval('tr.row td.id', es => es.map(e => e.textContent));
+    return { heads, boxes, preview, off, ids };
+  });
+  assert.ok(r.heads.includes('시험관리 번호 형식'), r.heads.join(','));
+  assert.ok(!r.heads.includes('고유번호 형식'));
+  assert.deepEqual(r.boxes.sort(), ['id-use-requester', 'id-use-testName']);
+  assert.ok(!r.preview.includes('시험명'), r.preview);
+  assert.deepEqual(r.off, ['testName']);
+  assert.deepEqual(r.ids, ['2026-R']);
+});

@@ -86,6 +86,14 @@
 
   const ID_FIELDS = { year: '년도', business: '사업명', businessCode: '사업코드', requester: '의뢰기관명', testName: '시험명' };
   const DEFAULT_ID_FORMAT = ['year', 'businessCode', 'requester', 'testName'];
+  // 번호에서 뺄 수 있는 항목(설정의 체크박스)
+  const ID_OPTIONAL = ['requester', 'testName'];
+  function effectiveIdFormat(settings) {
+    const s = settings || {};
+    const fmt = Array.isArray(s.idFormat) && s.idFormat.length ? s.idFormat : DEFAULT_ID_FORMAT;
+    const off = (Array.isArray(s.idOff) ? s.idOff : []).filter(k => ID_OPTIONAL.includes(k));
+    return fmt.filter(k => !off.includes(k));
+  }
 
   // ---------- 사업(실적 사업) 목록 ----------
   function normalizeCode(code) {
@@ -349,7 +357,8 @@
     const businesses = (Array.isArray(r.businesses) ? r.businesses : [])
       .filter(b => b && DOC_ID.test(str(b.id)) && str(b.name).trim() && normalizeCode(b.code))
       .map(b => ({ id: str(b.id), name: str(b.name).trim(), code: normalizeCode(b.code) }));
-    return { idFormat: fmt.length ? fmt : DEFAULT_ID_FORMAT.slice(), businesses };
+    const idOff = (Array.isArray(r.idOff) ? r.idOff : []).filter((k, i, a) => ID_OPTIONAL.includes(k) && a.indexOf(k) === i);
+    return { idFormat: fmt.length ? fmt : DEFAULT_ID_FORMAT.slice(), idOff, businesses };
   }
 
   function parseBackup(text) {
@@ -382,7 +391,7 @@
         if (clash) return { error: '백업의 사업코드 ' + b.code + '가 지금 다른 사업("' + clash.name + '")에 쓰이고 있습니다. 설정에서 코드를 맞춘 뒤 다시 가져오세요.' };
         byId.set(b.id, b);
       }
-      settings = { idFormat: cs.idFormat, businesses: [...byId.values()] };
+      settings = { idFormat: cs.idFormat, idOff: cs.idOff, businesses: [...byId.values()] };
     }
     const summary = { added: 0, updated: 0, unchanged: 0, deleted: 0 };
     const writes = [];
@@ -411,7 +420,7 @@
   const api = {
     NUMBERED_DOCS, isNumberedDoc, docNumbers, migrateDocs, findDuplicateNumber, matchesSearch,
     isHttps, linkedDocs, completedList, testsToCsv, backupJson, parseBackup, normalizeTest, normalizeSettings, planImport, normalizeCode, validateBusiness, resolveBusiness, businessUsage,
-    STAGES, FOLDERS, GATES, DEFAULT_DOCS, ID_FIELDS, DEFAULT_ID_FORMAT, UNNAMED,
+    STAGES, FOLDERS, GATES, DEFAULT_DOCS, ID_FIELDS, DEFAULT_ID_FORMAT, ID_OPTIONAL, effectiveIdFormat, UNNAMED,
     sanitizeSegment, buildBaseId, assignDisplayIds, newTest,
     daysBetween, missingDocs, advance, completeThrough, revert, currentDelay, lateHistory,
     summarize, delayedList, groupBy, businessPerformance,
