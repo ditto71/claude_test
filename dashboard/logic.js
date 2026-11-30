@@ -312,6 +312,30 @@
     return { ok: true, url: top.url, missing: [] };
   }
 
+  // ---------- Drive 파일 이름 해석 (관례: <문서번호> <문서 종류>) ----------
+  const KIND_WORDS = [
+    ['시험성적서발행공문', 'notice'], ['성적서발행공문', 'notice'], ['발행공문', 'notice'],
+    ['시험계획승인기안문', 'approval'], ['승인기안문', 'approval'], ['기안문', 'approval'],
+    ['시험의뢰서', 'request'], ['의뢰서', 'request'],
+    ['시험절차서', 'procedure'], ['절차서', 'procedure'],
+    ['시험결과서', 'result'], ['결과서', 'result'],
+    ['시험성적서', 'certificate'], ['성적서', 'certificate'],
+    ['공문', 'notice'],
+  ];
+  function parseDocFileName(name) {
+    const base = String(name || '').replace(/\.[A-Za-z0-9]{1,6}$/, '');
+    for (const [word, kind] of KIND_WORDS) {
+      const i = base.indexOf(word);
+      if (i >= 0) return { kind, number: base.slice(0, i).replace(/^[\s_\-]+|[\s_\-]+$/g, ''), base };
+    }
+    return { kind: '', number: '', base };
+  }
+  function folderStage(folderName) {
+    const m = String(folderName || '').match(/^(\d{2})_/);
+    const n = m ? parseInt(m[1], 10) : 0;
+    return n >= 1 && n <= 9 ? n : null;
+  }
+
   function isHttps(url) { return /^https:\/\//i.test(String(url || '')); }
 
   // ---------- 내보내기 ----------
@@ -449,7 +473,7 @@
   }
 
   const api = {
-    DRIVE_SERVER, parseFolderId, createTestFolders,
+    DRIVE_SERVER, parseFolderId, createTestFolders, parseDocFileName, folderStage,
     NUMBERED_DOCS, isNumberedDoc, docNumbers, migrateDocs, findDuplicateNumber, matchesSearch,
     isHttps, linkedDocs, completedList, testsToCsv, backupJson, parseBackup, normalizeTest, normalizeSettings, planImport, normalizeCode, validateBusiness, resolveBusiness, businessUsage,
     STAGES, FOLDERS, GATES, DEFAULT_DOCS, ID_FIELDS, DEFAULT_ID_FORMAT, ID_OPTIONAL, effectiveIdFormat, UNNAMED,
