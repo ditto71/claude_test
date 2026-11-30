@@ -30,7 +30,14 @@ async function open() {
     const sdoc = { onSnapshot(fn) { ssubs.push(fn); setTimeout(semit, 5); }, set: async d => { await wait(30); settings = JSON.parse(JSON.stringify(d)); semit(); } };
     window.__saved = []; window.__declineNext = false;
     const downloads = { save: async r => { if (window.__declineNext) { window.__declineNext = false; throw { code: 'declined', message: 'no' }; } window.__saved.push(r); return {}; } };
-    window.claude = { use: async n => n === 'db' ? { collection: () => coll, doc: () => sdoc } : n === 'user' ? { canEdit: async () => true } : n === 'downloads' ? downloads : null };
+    window.__mcpCalls = []; window.__mcpFail = null;
+    const mcp = { callTool: async (server, tool, input) => {
+      window.__mcpCalls.push({ server, tool, input });
+      if (window.__mcpFail) throw window.__mcpFail;
+      const id = 'F' + (window.__mcpCalls.length - 1);
+      return { payload: { id, title: input.title, mimeType: 'application/vnd.google-apps.folder', viewUrl: 'https://drive.google.com/drive/folders/' + id } };
+    } };
+    window.claude = { use: async n => n === 'db' ? { collection: () => coll, doc: () => sdoc } : n === 'user' ? { canEdit: async () => true } : n === 'downloads' ? downloads : n === 'mcp' ? mcp : null };
     window.__seed = () => { const t = window.TestLogic.newTest({ business: 'B', requester: 'R', testName: 'T' }, '2026-01-01'); store.set('x', t); emit(); };
   });
   await p.goto('file://' + path.join(__dirname, '..', 'index.html') + '#manage');
@@ -543,4 +550,51 @@ test('T1: test numbers use the same Korean-capable font as the other columns', {
   }));
   assert.equal(r.id, r.other);
   assert.equal(r.folders, r.other);
+});
+
+test('G1: settings stores the Drive parent folder from a link', { skip }, async () => {
+  const r = await run(async p => {
+    await onSettings(p);
+    await p.fill('#drive-parent', 'https://drive.google.com/drive/folders/PARENT123456?usp=sharing');
+    await p.focus('#b-new-name'); await p.waitForTimeout(150);
+    const saved = await p.evaluate(() => window.__settings().driveParent);
+    await p.fill('#drive-parent', 'not a link'); await p.focus('#b-new-name'); await p.waitForTimeout(150);
+    return { saved, err: await p.textContent('.drive-parent-error'), after: await p.evaluate(() => window.__settings().driveParent) };
+  });
+  assert.equal(r.saved, 'PARENT123456');
+  assert.match(r.err, /폴더 링크/);
+  assert.equal(r.after, 'PARENT123456');
+});
+
+test('G2: the create-folders button makes the folders and fills the link', { skip }, async () => {
+  const r = await run(async p => {
+    await p.evaluate(() => { location.hash = '#preferences'; }); await p.waitForTimeout(100);
+    await p.fill('#drive-parent', 'PARENT123456'); await p.focus('#b-new-name'); await p.waitForTimeout(120);
+    await p.evaluate(() => { location.hash = '#manage'; }); await p.waitForTimeout(100);
+    await p.click('tr.row'); await p.waitForTimeout(80);
+    await p.click('text=Drive에 폴더 만들기'); await p.waitForTimeout(400);
+    return {
+      calls: await p.evaluate(() => window.__mcpCalls.map(c => [c.tool, c.input.title, c.input.parentId || ''])),
+      url: await p.evaluate(() => window.__store.get('x').driveUrl),
+      msg: await p.textContent('.drive-msg'),
+      button: !!(await p.$('text=Drive에 폴더 만들기')),
+    };
+  });
+  assert.equal(r.calls.length, 10);
+  assert.deepEqual(r.calls[0], ['create_file', '2026-R-T', 'PARENT123456']);
+  assert.ok(r.calls.slice(1).every(c => c[2] === 'F0'));
+  assert.equal(r.url, 'https://drive.google.com/drive/folders/F0');
+  assert.match(r.msg, /만들었습니다/);
+  assert.equal(r.button, false);
+});
+
+test('G3: a missing Google Drive connector is explained and nothing is saved', { skip }, async () => {
+  const r = await run(async p => {
+    await p.evaluate(() => { window.__mcpFail = { code: 'server_not_connected', message: 'x' }; });
+    await p.click('text=Drive에 폴더 만들기'); await p.waitForTimeout(200);
+    return { msg: await p.textContent('.drive-msg'), url: await p.evaluate(() => window.__store.get('x').driveUrl) };
+  });
+  assert.match(r.msg, /커넥터/);
+  assert.match(r.msg, /Google Drive/);
+  assert.equal(r.url, '');
 });

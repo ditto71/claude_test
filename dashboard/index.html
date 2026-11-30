@@ -120,6 +120,7 @@ tr.clickable:hover td { background: var(--sunken); }
 .manual p, .manual li { line-height: 1.7; }
 .manual ol, .manual ul { margin: 6px 0 0; padding-left: 22px; display: grid; gap: 6px; }
 .manual p { margin: 6px 0; }
+.drive-msg { margin: 0; font-size: 13px; color: var(--fg); }
 .import-drop { border: 1px dashed var(--line); border-radius: var(--r); padding: 10px; }
 .import-paste summary { cursor: pointer; color: var(--accent); width: fit-content; }
 .row { cursor: pointer; }
@@ -257,7 +258,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
   // ---------- 상태 ----------
   const S = {
     db: null, canEdit: false, loading: true, error: '',
-    tests: [], settings: { idFormat: L.DEFAULT_ID_FORMAT.slice(), idOff: [], businesses: [] }, bizError: '', downloads: null, exportMsg: '', importPreview: null, importConfirm: false, importing: false, importMsg: '',
+    tests: [], settings: { idFormat: L.DEFAULT_ID_FORMAT.slice(), idOff: [], driveParent: '', businesses: [] }, mcp: null, driveBusy: {}, driveMsg: {}, driveParentError: '', bizError: '', downloads: null, exportMsg: '', importPreview: null, importConfirm: false, importing: false, importMsg: '',
     view: 'summary', groupKey: 'project',
     perfFrom: '', perfTo: '',
     filter: { business: '', project: '', status: '', q: '' },
@@ -580,6 +581,37 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
         dup.map(x => idm.get(x.test.id) + ' (' + x.doc.name + ')').join(', ')) : null);
   }
 
+  // ---------- 구글 드라이브 폴더 만들기 ----------
+  function driveErrorText(code, message) {
+    switch (code) {
+      case 'server_not_connected': return 'claude.ai 설정 → 커넥터에서 Google Drive를 추가한 뒤 다시 누르세요.';
+      case 'needs_reauth': return 'Google Drive 연결이 만료됐습니다. claude.ai 설정 → 커넥터에서 다시 연결한 뒤 누르세요.';
+      case 'approval_required': case 'not_in_manifest': case 'consent_required': return 'Google Drive 사용을 허락해야 폴더를 만들 수 있습니다. 다시 누르면 허락 창이 뜹니다.';
+      case 'selection_required': return 'Google Drive 연결이 여러 개입니다. claude.ai에서 사용할 연결을 고른 뒤 다시 누르세요.';
+      case 'blocked_by_policy': return '조직 정책으로 Google Drive 사용이 막혀 있습니다.';
+      case 'not_granted': case 'capability_disabled': case 'capability_removed': return '이 화면에서는 Google Drive 연결을 쓸 수 없습니다. claude.ai에서 페이지를 열어 주세요.';
+      case 'tool_error': return 'Google Drive가 요청을 거절했습니다: ' + String(message || '').slice(0, 200);
+      case 'not_folder': return '폴더가 아닌 항목이 만들어졌을 수 있습니다. Drive에서 확인해 주세요.';
+      default: return 'Google Drive 응답을 받지 못했습니다. 폴더가 만들어졌을 수 있으니 Drive에서 확인하고, 없으면 다시 누르세요.';
+    }
+  }
+  async function createDriveFolders(id, displayId) {
+    if (S.driveBusy[id]) return;
+    S.driveBusy[id] = true; S.driveMsg[id] = '폴더를 만드는 중…'; render();
+    const r = await L.createTestFolders((server, tool, input) => S.mcp.callTool(server, tool, input), { name: displayId, parentId: S.settings.driveParent });
+    S.driveBusy[id] = false;
+    if (r.ok) {
+      const c = current(id);
+      if (c) saveTest({ ...c, driveUrl: r.url });
+      S.driveMsg[id] = r.missing.length
+        ? '시험 폴더는 만들었지만 하위 폴더 ' + r.missing.join(', ') + '를 만들지 못했습니다. ' + driveErrorText(r.code, r.message)
+        : 'Drive에 시험 폴더와 하위 폴더 9개를 만들었습니다.';
+    } else {
+      S.driveMsg[id] = driveErrorText(r.code, r.message);
+    }
+    render();
+  }
+
   function detail(t, displayId) {
     const ro = !S.canEdit;
     const cur = () => current(t.id) || t;
@@ -649,7 +681,10 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
         h('h3', {}, 'Drive 폴더'),
         h('label', {}, '폴더 링크', h('input', { id: 'd-driveUrl', type: 'url', placeholder: 'https://drive.google.com/…', value: t.driveUrl || '', disabled: ro, onchange: e => upd({ driveUrl: e.target.value.trim() }) })),
         safeLink(t.driveUrl, 'Drive 폴더 열기'),
-        h('div', { class: 'toolbar' }, h('button', { type: 'button', onclick: e => copy(folders, e.currentTarget) }, '폴더 구조 복사')),
+        h('div', { class: 'toolbar' },
+          !ro && S.mcp && !t.driveUrl ? h('button', { type: 'button', class: 'primary', disabled: !!S.driveBusy[t.id], onclick: () => createDriveFolders(t.id, displayId) }, S.driveBusy[t.id] ? '만드는 중…' : 'Drive에 폴더 만들기') : null,
+          h('button', { type: 'button', onclick: e => copy(folders, e.currentTarget) }, '폴더 구조 복사')),
+        S.driveMsg[t.id] ? h('p', { class: 'drive-msg', role: 'status' }, S.driveMsg[t.id]) : null,
         h('pre', { class: 'folders' }, folders)),
       h('div', { style: 'display:grid;gap:8px' }, h('h3', {}, '단계별 완료일과 문서'), h('div', { class: 'stages' }, stageCards)),
       h('label', {}, '메모', h('textarea', { id: 'd-memo', disabled: ro, onchange: e => upd({ memo: e.target.value.trim() }) }, t.memo || '')),
@@ -798,7 +833,21 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
           h('option', { value: 'businessCode', selected: k === 'businessCode' }, '사업코드'),
           h('option', { value: 'business', selected: k === 'business' }, '사업명')))
       : h('span', {}, L.ID_FIELDS[k]);
-    return [viewBusinesses(), h('section', {},
+    const parent = S.settings.driveParent;
+    const driveSection = h('section', {},
+      h('h2', {}, '구글 드라이브'),
+      h('div', { class: 'fields', style: 'max-width:720px' },
+        h('label', {}, '시험 폴더를 만들 상위 폴더 (비우면 내 드라이브 최상위)',
+          h('input', { id: 'drive-parent', placeholder: 'https://drive.google.com/drive/folders/…', value: parent || '', disabled: !S.canEdit,
+            onchange: e => {
+              const v = L.parseFolderId(e.target.value);
+              if (v === null) { S.driveParentError = '구글 드라이브 폴더 링크를 붙여넣으세요.'; render(); return; }
+              S.driveParentError = ''; S.settings = { ...S.settings, driveParent: v }; saveSettings();
+            } }))),
+      S.driveParentError ? h('p', { class: 'drive-parent-error notice', role: 'alert' }, S.driveParentError) : null,
+      parent ? h('p', {}, safeLink('https://drive.google.com/drive/folders/' + parent, '상위 폴더 열기')) : null,
+      S.mcp ? null : h('p', { class: 'hint' }, '이 화면에서는 Google Drive 연결을 쓸 수 없어 폴더 만들기 버튼이 나오지 않습니다.'));
+    return [viewBusinesses(), driveSection, h('section', {},
       h('h2', {}, '시험관리 번호 형식'),
       h('ol', { class: 'order' }, fmt.map((k, i) => h('li', {}, slotLabel(k, i),
         L.ID_OPTIONAL.includes(k) ? h('label', { class: 'use-part' }, h('input', { type: 'checkbox', id: 'id-use-' + k, checked: !(S.settings.idOff || []).includes(k), disabled: !S.canEdit,
@@ -845,6 +894,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
           ['같은 번호가 다른 시험이나 문서에 이미 있으면 빨간 글씨로 알려줍니다. 대소문자와 앞뒤 공백은 무시하고 비교합니다.'],
           ['시험 관리의 ', b('번호·시험명 검색'), '에 문서번호, 고유번호, 시험명, 과제명, 의뢰기관명의 일부를 넣으면 해당 시험만 보입니다.'],
           ['문서 파일 자체는 현황판에 저장되지 않습니다. 파일은 구글 드라이브에 두고 링크만 기록합니다.'],
+          [b('Drive에 폴더 만들기'), ': 시험 상세의 Drive 폴더 칸이 비어 있으면 이 버튼이 나옵니다. 누르면 시험관리 번호 이름의 폴더와 단계별 하위 폴더 9개를 구글 드라이브에 만들고 폴더 링크를 채웁니다. 상위 폴더는 설정 → 구글 드라이브에서 정합니다. claude.ai에 Google Drive 커넥터가 연결돼 있어야 하고, 처음 한 번은 사용 허락 창이 뜹니다.'],
         ])),
       sec('설정',
         ul([
@@ -923,6 +973,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
     const db = cl && cl.use ? await cl.use('db') : null;
     const user = cl && cl.use ? await cl.use('user') : null;
     cl.use('downloads').then(d => { S.downloads = d; requestRender(); }, () => {});
+    cl.use('mcp').then(m => { S.mcp = m; requestRender(); }, () => {});
     if (!db) { S.loading = false; render(); return; }
     S.db = db;
     try { S.canEdit = user ? !!(await user.canEdit()) : false; } catch (e) { S.canEdit = false; }
@@ -941,6 +992,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
       if (Array.isArray(d.idFormat) && d.idFormat.length) next.idFormat = d.idFormat.filter(k => k in L.ID_FIELDS);
       if (Array.isArray(d.businesses)) next.businesses = d.businesses.filter(b => b && b.id && b.name);
       next.idOff = Array.isArray(d.idOff) ? d.idOff.filter(k => L.ID_OPTIONAL.includes(k)) : [];
+      next.driveParent = L.parseFolderId(d.driveParent) || '';
       S.settings = next;
       S.tests = S.tests.map(withBiz);
       requestRender();

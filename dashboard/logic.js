@@ -282,6 +282,36 @@
     }));
   }
 
+  // ---------- 구글 드라이브 폴더 만들기 (보는 사람의 Google Drive 연결 사용) ----------
+  const DRIVE_SERVER = 'Google Drive';
+  const FOLDER_MIME = 'application/vnd.google-apps.folder';
+  function parseFolderId(v) {
+    const t = String(v == null ? '' : v).trim();
+    if (!t) return '';
+    const m = t.match(/\/folders\/([A-Za-z0-9_-]+)/);
+    if (m) return m[1];
+    return /^[A-Za-z0-9_-]{10,}$/.test(t) ? t : null;
+  }
+  async function makeFolder(callTool, title, parentId) {
+    const input = { title, contentMimeType: FOLDER_MIME };
+    if (parentId) input.parentId = parentId;
+    const res = await callTool(DRIVE_SERVER, 'create_file', input);
+    const f = res && res.payload;
+    if (!f || !f.id || (f.mimeType && f.mimeType !== FOLDER_MIME)) throw { code: 'not_folder', message: '폴더가 아닌 결과가 돌아왔습니다.' };
+    return { id: f.id, url: isHttps(f.viewUrl) ? f.viewUrl : 'https://drive.google.com/drive/folders/' + f.id };
+  }
+  // 시험 폴더 1개와 단계별 하위 폴더 9개를 순서대로 만든다. 쓰기는 재시도하지 않는다.
+  async function createTestFolders(callTool, { name, parentId } = {}) {
+    let top;
+    try { top = await makeFolder(callTool, name, parentId); }
+    catch (e) { return { ok: false, code: (e && e.code) || 'upstream_error', message: (e && e.message) || '' }; }
+    for (let i = 0; i < FOLDERS.length; i++) {
+      try { await makeFolder(callTool, FOLDERS[i], top.id); }
+      catch (e) { return { ok: true, url: top.url, missing: FOLDERS.slice(i), code: (e && e.code) || 'upstream_error', message: (e && e.message) || '' }; }
+    }
+    return { ok: true, url: top.url, missing: [] };
+  }
+
   function isHttps(url) { return /^https:\/\//i.test(String(url || '')); }
 
   // ---------- 내보내기 ----------
@@ -358,7 +388,8 @@
       .filter(b => b && DOC_ID.test(str(b.id)) && str(b.name).trim() && normalizeCode(b.code))
       .map(b => ({ id: str(b.id), name: str(b.name).trim(), code: normalizeCode(b.code) }));
     const idOff = (Array.isArray(r.idOff) ? r.idOff : []).filter((k, i, a) => ID_OPTIONAL.includes(k) && a.indexOf(k) === i);
-    return { idFormat: fmt.length ? fmt : DEFAULT_ID_FORMAT.slice(), idOff, businesses };
+    const driveParent = parseFolderId(r.driveParent) || '';
+    return { idFormat: fmt.length ? fmt : DEFAULT_ID_FORMAT.slice(), idOff, driveParent, businesses };
   }
 
   function parseBackup(text) {
@@ -391,7 +422,7 @@
         if (clash) return { error: '백업의 사업코드 ' + b.code + '가 지금 다른 사업("' + clash.name + '")에 쓰이고 있습니다. 설정에서 코드를 맞춘 뒤 다시 가져오세요.' };
         byId.set(b.id, b);
       }
-      settings = { idFormat: cs.idFormat, idOff: cs.idOff, businesses: [...byId.values()] };
+      settings = { idFormat: cs.idFormat, idOff: cs.idOff, driveParent: cs.driveParent, businesses: [...byId.values()] };
     }
     const summary = { added: 0, updated: 0, unchanged: 0, deleted: 0 };
     const writes = [];
@@ -418,6 +449,7 @@
   }
 
   const api = {
+    DRIVE_SERVER, parseFolderId, createTestFolders,
     NUMBERED_DOCS, isNumberedDoc, docNumbers, migrateDocs, findDuplicateNumber, matchesSearch,
     isHttps, linkedDocs, completedList, testsToCsv, backupJson, parseBackup, normalizeTest, normalizeSettings, planImport, normalizeCode, validateBusiness, resolveBusiness, businessUsage,
     STAGES, FOLDERS, GATES, DEFAULT_DOCS, ID_FIELDS, DEFAULT_ID_FORMAT, ID_OPTIONAL, effectiveIdFormat, UNNAMED,
