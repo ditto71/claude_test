@@ -545,11 +545,11 @@ test('F1: the number format section is renamed and optional parts can be uncheck
 });
 
 test('T1: test numbers use the same Korean-capable font as the other columns', { skip }, async () => {
-  const r = await run(async p => p.evaluate(() => {
+  const r = await run(async p => { await p.click('text=새 시험 등록'); return p.evaluate(() => {
     const id = document.querySelector('tr.row td.id'), other = document.querySelector('tr.row td:nth-child(3)');
-    const folders = document.querySelector('.folders');
+    const folders = document.querySelector('#n-folders');
     return { id: getComputedStyle(id).fontFamily, other: getComputedStyle(other).fontFamily, folders: getComputedStyle(folders).fontFamily };
-  }));
+  }); });
   assert.equal(r.id, r.other);
   assert.equal(r.folders, r.other);
 });
@@ -793,4 +793,20 @@ test('FU3: an empty Drive result does not drop existing links without asking', {
   assert.equal(r.kept, true);
   assert.match(r.ask, /하나도/);
   assert.equal(r.after, false);
+});
+
+test('K1: the folder structure and its copy button live in the registration form, not the detail view', { skip }, async () => {
+  const r = await run(async p => {
+    if (!(await p.$eval('details.drive-box', d => d.open))) await p.click('details.drive-box > summary');
+    const inDetail = { pre: !!(await p.$('#detail .folders')), copy: !!(await p.$('#detail >> text=폴더 구조 복사')) };
+    await p.click('text=새 시험 등록');
+    await p.selectOption('#n-business', 'b1'); await p.fill('#n-requester', 'Q'); await p.fill('#n-testName', 'X'); await p.fill('#n-requestDate', '2026-03-02');
+    await p.waitForTimeout(80);
+    return { inDetail, text: await p.textContent('#n-folders'), copy: !!(await p.$('form.panel >> text=폴더 구조 복사')) };
+  });
+  assert.deepEqual(r.inDetail, { pre: false, copy: false });
+  assert.ok(r.text.startsWith('2026-RNDT-Q-X/'), r.text);
+  assert.match(r.text, /01_의뢰접수/);
+  assert.match(r.text, /09_결과물정리/);
+  assert.equal(r.copy, true);
 });
