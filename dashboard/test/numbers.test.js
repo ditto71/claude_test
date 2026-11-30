@@ -28,7 +28,7 @@ test('NUMBERED_DOCS covers the six numbered documents in stage order', () => {
 
 test('newTest has the numbered docs with kinds and keeps earlier doc ids', () => {
   const t = L.newTest({}, '2026-01-01');
-  assert.equal(t.docs.length, 11);
+  assert.equal(t.docs.length, 10);
   assert.deepEqual(t.docs.filter(d => d.kind).map(d => [d.id, d.kind]),
     [['1-0', 'request'], ['3-2', 'procedure'], ['4-4', 'approval'], ['7-8', 'result'], ['8-9', 'certificate'], ['8-10', 'notice']]);
   assert.equal(t.docs.find(d => d.id === '4-4').name, '시험계획승인기안문');

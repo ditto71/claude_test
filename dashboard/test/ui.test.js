@@ -484,7 +484,7 @@ test('D2: picking a stage 9 date with unstored documents shows the blocking noti
     await p.fill('#d-c9', '2026-05-01'); await p.focus('#d-memo'); await p.waitForTimeout(250);
     return { notice: await p.textContent('.notice'), done: await p.evaluate(() => window.__store.get('x').done) };
   });
-  assert.match(r.notice, /보관되지 않은 문서/);
+  assert.match(r.notice, /보관되지 않은 필수 문서/);
   assert.equal(r.done, false);
 });
 
@@ -920,4 +920,16 @@ test('O1: the Google Drive settings sit right before data export/import', { skip
   const i = heads.indexOf('구글 드라이브');
   assert.ok(i > 0, heads.join(','));
   assert.equal(heads[i + 1], '데이터 내보내기·가져오기');
+});
+
+test('RQ6: optional documents are marked and do not block finishing stage 9', { skip }, async () => {
+  const r = await run(async p => {
+    await p.evaluate(() => { const t = window.__store.get('x'); t.stage = 9; t.docs = t.docs.map(d => ({ ...d, status: d.optional ? 'none' : 'stored' })); window.__emit(); });
+    await p.waitForTimeout(120);
+    const label = await p.textContent('.stage:nth-child(5)');
+    await p.click('text=결과물 정리 완료'); await p.waitForTimeout(250);
+    return { label, done: await p.evaluate(() => window.__store.get('x').done) };
+  });
+  assert.match(r.label, /측정 데이터\/로그\s*\(선택\)/);
+  assert.equal(r.done, true);
 });

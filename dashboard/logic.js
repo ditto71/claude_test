@@ -18,13 +18,13 @@
   // 순서를 바꾸지 말 것: 문서 id(단계-순번)가 이 순번을 쓴다. 새 문서는 끝에 추가한다.
   const DEFAULT_DOCS = [
     { stage: 1, name: '시험의뢰서', kind: 'request' },
-    { stage: 2, name: '절차서 초안' },
+    { stage: 2, name: '절차서 초안', optional: true },
     { stage: 3, name: '시험절차서(확정본)', kind: 'procedure' },
-    { stage: 4, name: '시험계획서' },
+    { stage: 4, name: '시험계획서', retired: true },   // 쓰지 않음(시험계획승인기안문이 대신). id 순번 유지를 위해 자리만 남김
     { stage: 4, name: '시험계획승인기안문', kind: 'approval' },
-    { stage: 5, name: '측정 데이터/로그' },
-    { stage: 5, name: '시험 사진' },
-    { stage: 6, name: '결과서 초안, 검토 의견' },
+    { stage: 5, name: '측정 데이터/로그', optional: true, noDrive: true },
+    { stage: 5, name: '시험 사진', optional: true, noDrive: true },
+    { stage: 6, name: '결과서 초안, 검토 의견', optional: true },
     { stage: 7, name: '시험결과서(확정본)', kind: 'result' },
     { stage: 8, name: '시험성적서', kind: 'certificate' },
     { stage: 8, name: '성적서발행공문', kind: 'notice' },
@@ -50,7 +50,14 @@
   }
   // 예전 시험의 문서 목록을 지금 기본값에 맞춘다: 종류 표시, 옛 이름 변경, 빠진 번호 문서 추가
   function migrateDocs(test) {
-    const docs = (test.docs || []).map(d => {
+    const docs = (test.docs || []).filter(d => {
+      // 쓰지 않게 된 기본 문서는 손대지 않은 경우에만 지운다
+      const def = DEFAULT_DOCS.find(x => x.retired && x.stage === d.stage && x.name === d.name);
+      return !(def && !d.drive && !String(d.number || '').trim() && !d.url && d.status !== 'stored');
+    }).map(d => {
+      const def = DEFAULT_DOCS.find(x => !x.retired && !x.kind && x.stage === d.stage && x.name === d.name);
+      return def ? { ...d, ...(def.optional ? { optional: true } : {}), ...(def.noDrive ? { noDrive: true } : {}) } : d;
+    }).map(d => {
       const k = kindOf(d);
       if (!k) return d;
       const legacy = (LEGACY_NAMES[k] || []).includes(d.name);
@@ -198,8 +205,9 @@
       gates: { '3': g['3'] || null, '5': g['5'] || null, '8': g['8'] || null },
       completed: {},
       delayReason: '', memo: '', driveUrl: '',
-      docs: DEFAULT_DOCS.map((d, i) => ({ id: d.stage + '-' + i, stage: d.stage, name: d.name, status: 'none', url: '',
-        number: d.kind && f.numbers && f.numbers[d.kind] ? String(f.numbers[d.kind]).trim() : '', ...(d.kind ? { kind: d.kind } : {}) })),
+      docs: DEFAULT_DOCS.map((d, i) => d.retired ? null : ({ id: d.stage + '-' + i, stage: d.stage, name: d.name, status: 'none', url: '',
+        number: d.kind && f.numbers && f.numbers[d.kind] ? String(f.numbers[d.kind]).trim() : '', ...(d.kind ? { kind: d.kind } : {}),
+        ...(d.optional ? { optional: true } : {}), ...(d.noDrive ? { noDrive: true } : {}) })).filter(Boolean),
       createdAt: new Date().toISOString(),
     };
   }
@@ -214,7 +222,7 @@
   }
 
   function missingDocs(test) {
-    return (test.docs || []).filter(d => d.status !== 'stored');
+    return (test.docs || []).filter(d => !d.optional && d.status !== 'stored');
   }
 
   function advance(test, today) {
@@ -430,7 +438,7 @@
 
   // 파일마다 연결할 문서를 정한다. 순서: 사용자 연결 → 기대 문서번호 → 종류 단어(같은 단계) → 추가 문서 이름 → 종류 단어(다른 단계)
   function matchDriveFiles(test, files) {
-    const docs = test.docs || [];
+    const docs = (test.docs || []).filter(d => !d.noDrive);   // Drive와 연결하지 않는 문서(측정 데이터 등)는 제외
     const links = test.driveLinks || {};
     const ignored = new Set(test.driveIgnored || []);
     const hits = {};
@@ -474,6 +482,7 @@
         const f = a.file;
         return { ...d, drive: { fileId: f.id, name: f.name, url: f.url, modified: f.modified || '', number: a.number || '', stage: f.stage == null ? null : f.stage, extra: a.extra }, url: f.url, status: 'stored' };
       }
+      if (d.noDrive) return d;
       const { drive, ...rest } = d;
       if (drive && !ids.has(drive.fileId) && !lost.some(x => x.docId === d.id)) lost.push({ docId: d.id, name: d.name });
       const wasLinked = !!drive || d.status === 'stored';
@@ -571,6 +580,7 @@
       url: str(d.url),
       number: str(d.number).trim(),
       ...(NUMBER_LABELS[d.kind] ? { kind: d.kind } : {}),
+      ...(d.optional === true ? { optional: true } : {}), ...(d.noDrive === true ? { noDrive: true } : {}),
       ...(d.drive && typeof d.drive === 'object' && str(d.drive.fileId) ? { drive: {
         fileId: str(d.drive.fileId), name: str(d.drive.name), url: isHttps(d.drive.url) ? str(d.drive.url) : '',
         modified: str(d.drive.modified), number: str(d.drive.number).trim(),

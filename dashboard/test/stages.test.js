@@ -135,3 +135,47 @@ test('completeThrough ignores an empty date', () => {
   const t = mk({ stage: 2 });
   assert.equal(L.completeThrough(t, 5, '').test, t);
 });
+
+// ---------- 필수/선택 문서 ----------
+test('RQ1: the default checklist drops 시험계획서 and keeps document ids stable', () => {
+  const t = L.newTest({}, '2026-01-01');
+  assert.equal(t.docs.some(d => d.name === '시험계획서'), false);
+  assert.equal(t.docs.length, 10);
+  assert.deepEqual(['1-0', '3-2', '4-4', '7-8', '8-9', '8-10'].map(id => t.docs.find(d => d.id === id).kind),
+    ['request', 'procedure', 'approval', 'result', 'certificate', 'notice']);
+});
+
+test('RQ2: drafts and stage 5 records are optional; stage 5 records never link to Drive', () => {
+  const t = L.newTest({}, '2026-01-01');
+  const by = n => t.docs.find(d => d.name === n);
+  for (const n of ['절차서 초안', '결과서 초안, 검토 의견', '측정 데이터/로그', '시험 사진']) assert.equal(by(n).optional, true, n);
+  assert.equal(by('측정 데이터/로그').noDrive, true);
+  assert.equal(by('시험 사진').noDrive, true);
+  assert.equal(by('절차서 초안').noDrive, undefined);
+  assert.equal(by('시험의뢰서').optional, undefined);
+});
+
+test('RQ3: stage 9 completes when only optional documents are missing', () => {
+  const t = mk({ stage: 9 });
+  t.docs = t.docs.map(d => ({ ...d, status: d.optional ? 'none' : 'stored' }));
+  assert.deepEqual(L.missingDocs(t), []);
+  assert.equal(L.advance(t, '2026-05-01').ok, true);
+  t.docs = t.docs.map(d => d.kind === 'notice' ? { ...d, status: 'none' } : d);
+  assert.deepEqual(L.missingDocs(t).map(d => d.kind), ['notice']);
+});
+
+test('RQ4: older tests lose an untouched 시험계획서 and gain the optional flags', () => {
+  const old = mk();
+  old.docs = old.docs.map(({ optional, noDrive, ...d }) => d);
+  old.docs.splice(3, 0, { id: '4-3', stage: 4, name: '시험계획서', status: 'none', url: '', number: '' });
+  const m = L.migrateDocs(old);
+  assert.equal(m.docs.some(d => d.name === '시험계획서'), false);
+  assert.equal(m.docs.find(d => d.name === '시험 사진').noDrive, true);
+  const kept = L.migrateDocs({ docs: [{ id: '4-3', stage: 4, name: '시험계획서', status: 'wip', url: '', number: 'P-1' }] });
+  assert.equal(kept.docs.some(d => d.name === '시험계획서'), true);
+});
+
+test('RQ5: Drive files never link to stage 5 record documents', () => {
+  const r = L.applyDriveScan(mk(), [{ id: 'm', name: '측정 데이터 로그.csv', url: 'https://drive.google.com/file/d/m/view', modified: '', stage: 5 }], 'now');
+  assert.equal(r.docs.find(d => d.name === '측정 데이터/로그').drive, undefined);
+});

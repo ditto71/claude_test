@@ -149,6 +149,7 @@ tr.clickable:hover td { background: var(--sunken); }
 .linked-files > summary { cursor: pointer; color: var(--accent); width: fit-content; font-size: 13px; }
 .linked-files ul { display: grid; gap: 6px; margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
 .linked-files select, .linked-files button { font-size: 12.5px; padding: 3px 6px; margin-left: 4px; }
+.dn .opt { color: var(--muted); font-size: 11.5px; }
 .doc-actual { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
 .drive-alerts ul { display: grid; gap: 8px; }
 .drive-alerts .toolbar input, .drive-alerts .toolbar select { font-size: 12.5px; padding: 3px 6px; }
@@ -738,7 +739,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
     return h('details', { class: 'linked-files' }, h('summary', {}, '연결된 파일 ' + linked.length + '개 (잘못 연결됐으면 여기서 바꾸기)'),
       h('ul', {}, linked.map(d => { const k = d.drive.fileId; return h('li', { class: 'linked-file', 'data-file': k },
         safeLink(d.drive.url, d.drive.name) || d.drive.name, ' → ',
-        h('select', { id: 'lf-doc-' + k, 'aria-label': '연결할 문서' }, (t.docs || []).map(x => h('option', { value: x.id, selected: x.id === d.id }, x.stage + '단계 ' + x.name))),
+        h('select', { id: 'lf-doc-' + k, 'aria-label': '연결할 문서' }, (t.docs || []).filter(x => !x.noDrive).map(x => h('option', { value: x.id, selected: x.id === d.id }, x.stage + '단계 ' + x.name))),
         h('button', { type: 'button', class: 'relink', onclick: () => { const did = document.getElementById('lf-doc-' + k).value; upd(c => L.linkDriveFile(c, k, did)); render(); } }, '연결 바꾸기'),
         h('button', { type: 'button', class: 'unlink', onclick: () => { upd(c => L.unlinkDriveFile(c, k)); render(); } }, '연결 끊기')); })));
   }
@@ -758,7 +759,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
           h('input', { id: 'al-name-' + k, 'aria-label': '새 문서 이름', value: guess, style: 'width:200px' }),
           h('select', { id: 'al-stage-' + k, 'aria-label': '단계' }, L.STAGES.map((nm, i) => h('option', { value: String(i + 1), selected: (f.stage || 1) === i + 1 }, (i + 1) + '단계'))),
           h('button', { type: 'button', class: 'add-doc', onclick: () => { const nm = document.getElementById('al-name-' + k).value; const st = document.getElementById('al-stage-' + k).value; upd(c => L.addDocFromDriveFile(c, k, nm, st)); render(); } }, '새 문서로 추가'),
-          h('select', { id: 'al-doc-' + k, 'aria-label': '연결할 문서' }, (t.docs || []).map(d => h('option', { value: d.id }, d.stage + '단계 ' + d.name))),
+          h('select', { id: 'al-doc-' + k, 'aria-label': '연결할 문서' }, (t.docs || []).filter(d => !d.noDrive).map(d => h('option', { value: d.id }, d.stage + '단계 ' + d.name))),
           h('button', { type: 'button', class: 'link-doc', onclick: () => { const did = document.getElementById('al-doc-' + k).value; upd(c => L.linkDriveFile(c, k, did)); render(); } }, '이 문서에 연결'),
           h('button', { type: 'button', class: 'ignore', onclick: () => { upd(c => L.ignoreDriveFile(c, k)); render(); } }, '무시')));
     });
@@ -795,7 +796,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
             if (r.ok) { S.blocked = null; upd(r.test); render(); } else { S.blocked = { id: t.id, missing: r.missing }; render(); }
           } })),
         docs.map(d => h('div', { class: 'doc' },
-          h('span', { class: 'dn' }, safeLink(d.url, d.name) || d.name),
+          h('span', { class: 'dn' }, safeLink(d.url, d.name) || d.name, d.optional ? h('span', { class: 'opt' }, ' (선택)') : null),
           h('span', {},
             // 원칙: Drive에 연결된 문서의 상태는 Drive 확인 결과로만 정해진다
             d.drive ? h('span', { class: 'chip ok', title: d.drive.name }, 'Drive 보관' + (d.drive.extra ? ' 외 ' + d.drive.extra + '개' : ''))
@@ -832,7 +833,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
           const r = L.advance(cur(), TODAY);
           if (r.ok) { S.blocked = null; upd(r.test); } else { S.blocked = { id: t.id, missing: r.missing }; render(); }
         } }, t.stage === 9 ? '결과물 정리 완료' : '다음 단계로')),
-      S.blocked && S.blocked.id === t.id ? h('div', { class: 'notice', role: 'alert' }, '아직 Drive에 보관되지 않은 문서가 있어 완료할 수 없습니다.',
+      S.blocked && S.blocked.id === t.id ? h('div', { class: 'notice', role: 'alert' }, '아직 Drive에 보관되지 않은 필수 문서가 있어 완료할 수 없습니다.',
         h('ul', {}, S.blocked.missing.map(d => h('li', {}, d.stage + '단계 · ' + d.name + ' (' + (d.status === 'wip' ? '작성중' : '미작성') + ')')))) : null,
       h('label', {}, '지연 사유', h('textarea', { id: 'd-delayReason', disabled: ro, onchange: e => upd({ delayReason: e.target.value.trim() }) }, t.delayReason || '')),
       h('details', { class: 'drive-box', open: driveBoxOpen(t), ontoggle: e => { if (e.target.open !== driveBoxOpen(t)) driveOpen.set(t.id, e.target.open); } },
@@ -1065,7 +1066,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
           ['단계가 끝나면 ', b('다음 단계로'), '를 누릅니다. 그날 날짜가 완료일로 기록됩니다. 잘못 눌렀으면 ', b('이전 단계로'), '로 되돌리면 그 완료일도 지워집니다.'],
           ['완료일 칸에 직접 날짜를 넣을 수도 있습니다. 지난 단계는 날짜만 기록하고, 현재 단계나 그 이후 단계에 넣으면 그 단계까지 완료한 것으로 보고 진행합니다. 중간에 비어 있는 단계는 같은 날짜로 채워지니 필요하면 고치세요.'],
           ['늦어지는 시험은 ', b('지연 사유'), '를 적어 두면 현황요약의 지연 시험 표에 함께 나옵니다.'],
-          ['9단계 ', b('결과물 정리 완료'), '는 모든 문서가 "Drive 보관" 상태일 때만 됩니다. 빠진 문서가 있으면 목록으로 알려줍니다.'],
+          ['9단계 ', b('결과물 정리 완료'), '는 필수 문서가 모두 "Drive 보관"일 때 됩니다. 이름 옆에 "(선택)"이 붙은 문서(절차서 초안, 측정 데이터/로그, 시험 사진, 결과서 초안·검토 의견)는 없어도 됩니다. 측정 데이터/로그와 시험 사진은 Drive와 연결하지 않습니다.'],
         ])),
       sec('문서와 문서번호',
         ul([
