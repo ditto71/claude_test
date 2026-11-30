@@ -648,9 +648,11 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
         h('pre', { class: 'folders', id: 'n-folders' }, regFolderText())),
       h('details', { class: 'reg-numbers', open: L.NUMBERED_DOCS.some(n => S.draft['n-num-' + n.key]) },
         h('summary', {}, '문서번호 (아는 것만)'),
-        h('div', { class: 'fields', style: 'margin-top:8px' }, L.NUMBERED_DOCS.map(n => h('label', {}, n.label,
-          h('input', { id: 'n-num-' + n.key, value: ('n-num-' + n.key) in S.draft ? S.draft['n-num-' + n.key] : regNumberPrefix(n.key),
-            placeholder: (S.settings.numberFormats || {})[n.key] || '', oninput: e => { S.draft['n-num-' + n.key] = e.target.value; } }))))),
+        // 첫 줄: 등록 때 받을 수 있는 번호 / 둘째 줄: 해당 단계에서 내부 기안 후 생기는 번호
+        [['request', 'procedure', 'result', 'certificate'], ['approval', 'notice']].map((keys, row) => h('div', { class: 'fields num-row', style: 'margin-top:8px' },
+          L.NUMBERED_DOCS.filter(n => keys.includes(n.key)).sort((a, b) => keys.indexOf(a.key) - keys.indexOf(b.key)).map(n => h('label', {}, n.label + (row ? ' (내부 기안 후)' : ''),
+            h('input', { id: 'n-num-' + n.key, value: ('n-num-' + n.key) in S.draft ? S.draft['n-num-' + n.key] : regNumberPrefix(n.key),
+              placeholder: (S.settings.numberFormats || {})[n.key] || '', oninput: e => { S.draft['n-num-' + n.key] = e.target.value; } })))))),
       h('div', { class: 'toolbar' }, h('button', { class: 'primary', type: 'submit' }, '등록'), h('button', { type: 'button', onclick: () => { S.creating = false; S.draft = {}; render(); } }, '취소')));
   }
 

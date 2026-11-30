@@ -905,3 +905,12 @@ test('NF3: the detail view flags a number that does not fit its format', { skip 
   });
   assert.match(text, /형식과 다름/);
 });
+
+test('NF4: registration lists internal-memo numbers (approval, notice) on a second row', { skip }, async () => {
+  const rows = await run(async p => {
+    await p.click('text=새 시험 등록');
+    await p.click('details.reg-numbers > summary');
+    return p.$$eval('details.reg-numbers .num-row', rs => rs.map(r => [...r.querySelectorAll('input')].map(i => i.id)));
+  });
+  assert.deepEqual(rows, [['n-num-request', 'n-num-procedure', 'n-num-result', 'n-num-certificate'], ['n-num-approval', 'n-num-notice']]);
+});
