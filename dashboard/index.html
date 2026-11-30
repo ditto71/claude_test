@@ -57,7 +57,9 @@ th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--lin
 th { font-size: 12px; font-weight: 500; color: var(--muted); background: var(--sunken); }
 tr:last-child td { border-bottom: 0; }
 td.wrap-text { white-space: normal; min-width: 180px; }
-.id { font-family: var(--mono); font-size: 12.5px; }
+/* 번호에는 한글(의뢰기관명·시험명)이 섞이므로 본문 글꼴을 쓰고 숫자 폭만 맞춘다 */
+.id { font-family: var(--font); font-size: 13px; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+td.id { font-size: 14px; }
 .num { text-align: right; }
 .empty { padding: 28px 16px; text-align: center; color: var(--muted); background: var(--surface); border: 1px dashed var(--line); border-radius: var(--r); }
 .chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; background: var(--sunken); color: var(--muted); }
@@ -128,7 +130,7 @@ tr.clickable:hover td { background: var(--sunken); }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 .idline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .idline .id { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
-.folders { font-family: var(--mono); font-size: 12px; color: var(--muted); background: var(--sunken); border-radius: var(--r); padding: 10px 12px; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.folders { font-family: var(--font); font-variant-numeric: tabular-nums; font-size: 12.5px; color: var(--muted); background: var(--sunken); border-radius: var(--r); padding: 10px 12px; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .stagectl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .stagectl .now { font-weight: 600; font-size: 15.5px; }
 .stages { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; }

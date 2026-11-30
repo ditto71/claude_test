@@ -534,3 +534,13 @@ test('F1: the number format section is renamed and optional parts can be uncheck
   assert.deepEqual(r.off, ['testName']);
   assert.deepEqual(r.ids, ['2026-R']);
 });
+
+test('T1: test numbers use the same Korean-capable font as the other columns', { skip }, async () => {
+  const r = await run(async p => p.evaluate(() => {
+    const id = document.querySelector('tr.row td.id'), other = document.querySelector('tr.row td:nth-child(3)');
+    const folders = document.querySelector('.folders');
+    return { id: getComputedStyle(id).fontFamily, other: getComputedStyle(other).fontFamily, folders: getComputedStyle(folders).fontFamily };
+  }));
+  assert.equal(r.id, r.other);
+  assert.equal(r.folders, r.other);
+});
