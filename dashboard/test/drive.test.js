@@ -21,7 +21,7 @@ function fakeDrive({ failAt = -1, failCode = 'tool_error', notFolder = false } =
 test('parseFolderId reads folder links and bare ids', () => {
   assert.equal(L.parseFolderId('https://drive.google.com/drive/folders/ABC_123-x?usp=sharing'), 'ABC_123-x');
   assert.equal(L.parseFolderId('https://drive.google.com/drive/u/0/folders/XYZ987654321'), 'XYZ987654321');
-  assert.equal(L.parseFolderId(' 18TlomuIM0HnGs_LzzP813HImcqD81edD '), '18TlomuIM0HnGs_LzzP813HImcqD81edD');
+  assert.equal(L.parseFolderId(' 1AbCdEfGhIjKlMnOpQrStUvWxYz012345 '), '1AbCdEfGhIjKlMnOpQrStUvWxYz012345');
   assert.equal(L.parseFolderId(''), '');
   assert.equal(L.parseFolderId('hello world'), null);
   assert.equal(L.parseFolderId('https://example.com/x'), null);
