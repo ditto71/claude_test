@@ -104,6 +104,8 @@ label > input, label > select { color: var(--fg); width: 100%; }
 .perf-range input { width: auto; }
 .docnum { grid-column: 1 / -1; display: grid; gap: 2px; }
 .docnum input { font-size: 12px; padding: 4px 6px; width: 100%; }
+.num-format { color: var(--warn); font-size: 11.5px; }
+.nf-legend { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
 .num-dup { color: var(--late); font-size: 11.5px; }
 .modal { position: fixed; inset: 0; z-index: 30; background: var(--scrim); overflow-y: auto; display: grid; justify-items: center; align-items: start;
   padding: max(16px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
@@ -288,7 +290,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
   // ---------- 상태 ----------
   const S = {
     db: null, canEdit: false, loading: true, error: '',
-    tests: [], settings: { idFormat: L.DEFAULT_ID_FORMAT.slice(), idOff: [], driveParent: '', businesses: [] }, mcp: null, driveBusy: {}, driveMsg: {}, driveParentError: '', driveConfirmEmpty: {}, bizError: '', downloads: null, exportMsg: '', importPreview: null, importConfirm: false, importing: false, importMsg: '',
+    tests: [], settings: { idFormat: L.DEFAULT_ID_FORMAT.slice(), idOff: [], driveParent: '', numberFormats: {}, businesses: [] }, mcp: null, driveBusy: {}, driveMsg: {}, driveParentError: '', driveConfirmEmpty: {}, bizError: '', downloads: null, exportMsg: '', importPreview: null, importConfirm: false, importing: false, importMsg: '',
     view: 'summary', groupKey: 'project',
     perfFrom: '', perfTo: '',
     filter: { business: '', project: '', status: '', q: '' },
@@ -591,7 +593,21 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
     const id = L.assignDisplayIds([...S.tests, draft], L.effectiveIdFormat(S.settings)).get('__new__') || '(시험관리 번호)';
     return id + '/\n' + L.FOLDERS.map(x => '  ' + x).join('\n');
   }
-  function refreshRegFolders() { const el = document.getElementById('n-folders'); if (el) el.textContent = regFolderText(); }
+  function regNumberContext() {
+    const v = id => { const el = document.getElementById(id); return el ? el.value.trim() : (S.draft[id] || ''); };
+    const b = bizById(v('n-business'));
+    return { year: (v('n-requestDate') || TODAY).slice(0, 4), code: b ? b.code : '' };
+  }
+  function regNumberPrefix(key) { return L.numberPrefix((S.settings.numberFormats || {})[key], regNumberContext()); }
+  function refreshRegFolders() {
+    const el = document.getElementById('n-folders'); if (el) el.textContent = regFolderText();
+    // 사용자가 아직 손대지 않은 문서번호 칸은 의뢰일·사업에 맞춰 앞부분을 다시 채운다
+    for (const n of L.NUMBERED_DOCS) {
+      const inp = document.getElementById('n-num-' + n.key);
+      if (inp && !(('n-num-' + n.key) in S.draft) && document.activeElement !== inp) inp.value = regNumberPrefix(n.key);
+    }
+  }
+  function numberExample(format, ctx) { return String(format || '').replace(/\{(YYYY|YY|CODE|N+)\}/g, (m, t) => t === 'YYYY' ? ctx.year : t === 'YY' ? String(ctx.year).slice(2) : t === 'CODE' ? (ctx.code || 'CODE') : '0'.repeat(t.length - 1) + '1'); }
 
   function createForm() {
     const fld = (id, label, type, req) => h('label', {}, label + (req ? ' *' : ''), h('input', { id, type: type || 'text', required: req,
@@ -606,7 +622,8 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
         const regOpts = { makeFolder, driveUrl: !makeFolder && linkEl ? linkEl.value : '' };
         createTest({ businessId: b.id, business: b.name, businessCode: b.code, project: v('n-project'), requester: v('n-requester'), testName: v('n-testName'), requestDate: v('n-requestDate') || TODAY,
           gates: { '3': v('n-g3') || null, '5': v('n-g5') || null, '8': v('n-g8') || null },
-          numbers: Object.fromEntries(L.NUMBERED_DOCS.map(n => [n.key, v('n-num-' + n.key)])) }, regOpts);
+          // 앞부분만 채워진 채로 둔 번호는 저장하지 않는다(Drive 확인에서 같은 해 문서와 잘못 맞춰질 수 있음)
+          numbers: Object.fromEntries(L.NUMBERED_DOCS.map(n => { const val = v('n-num-' + n.key); return [n.key, val && val !== regNumberPrefix(n.key) ? val : '']; })) }, regOpts);
         S.draft = {};
       } },
       h('h3', {}, '새 시험 등록'),
@@ -631,7 +648,9 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
         h('pre', { class: 'folders', id: 'n-folders' }, regFolderText())),
       h('details', { class: 'reg-numbers', open: L.NUMBERED_DOCS.some(n => S.draft['n-num-' + n.key]) },
         h('summary', {}, '문서번호 (아는 것만)'),
-        h('div', { class: 'fields', style: 'margin-top:8px' }, L.NUMBERED_DOCS.map(n => fld('n-num-' + n.key, n.label)))),
+        h('div', { class: 'fields', style: 'margin-top:8px' }, L.NUMBERED_DOCS.map(n => h('label', {}, n.label,
+          h('input', { id: 'n-num-' + n.key, value: ('n-num-' + n.key) in S.draft ? S.draft['n-num-' + n.key] : regNumberPrefix(n.key),
+            placeholder: (S.settings.numberFormats || {})[n.key] || '', oninput: e => { S.draft['n-num-' + n.key] = e.target.value; } }))))),
       h('div', { class: 'toolbar' }, h('button', { class: 'primary', type: 'submit' }, '등록'), h('button', { type: 'button', onclick: () => { S.creating = false; S.draft = {}; render(); } }, '취소')));
   }
 
@@ -644,6 +663,8 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
       ro ? h('span', { class: 'id' }, d.number ? '번호 ' + d.number : '번호 미입력')
         : h('input', { id: 'd-num-' + d.id, class: 'id', placeholder: '문서번호 (공통 엑셀)', 'aria-label': d.name + ' 문서번호', value: d.number || '',
             onchange: e => { const v = e.target.value.trim(); upd(c => ({ docs: c.docs.map(x => x.id === d.id ? { ...x, number: v } : x) })); } }),
+      (() => { const fmt = (S.settings.numberFormats || {})[d.kind]; const ctx = L.numberContext(t);
+        return fmt && L.checkNumber(d.number, fmt, ctx) === 'mismatch' ? h('div', { class: 'num-format' }, '형식과 다름 (예: ' + numberExample(fmt, ctx) + ')') : null; })(),
       dup.length ? h('div', { class: 'num-dup', role: 'status' }, '같은 번호가 다른 곳에도 있습니다: ',
         dup.map(x => idm.get(x.test.id) + ' (' + x.doc.name + ')').join(', ')) : null);
   }
@@ -991,7 +1012,20 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
       S.driveParentError ? h('p', { class: 'drive-parent-error notice', role: 'alert' }, S.driveParentError) : null,
       parent ? h('p', {}, safeLink('https://drive.google.com/drive/folders/' + parent, '상위 폴더 열기')) : null,
       S.mcp ? null : h('p', { class: 'hint' }, '이 화면에서는 Google Drive 연결을 쓸 수 없어 폴더 만들기 버튼이 나오지 않습니다.'));
-    return [viewBusinesses(), driveSection, h('section', {},
+    const nf = S.settings.numberFormats || {};
+    const exCtx = { year: TODAY.slice(0, 4), code: (S.settings.businesses[0] || {}).code || 'CODE' };
+    const numberSection = h('section', {},
+      h('h2', {}, '문서번호 형식'),
+      h('p', { class: 'nf-legend' }, '{YYYY} 년도 4자리 · {YY} 년도 2자리 · {CODE} 사업코드 · {NNN} 일련번호 (N 개수 = 자릿수)'),
+      h('div', { class: 'scroll' }, h('table', {},
+        h('thead', {}, h('tr', {}, h('th', {}, '문서'), h('th', {}, '형식'), h('th', {}, '예'))),
+        h('tbody', {}, L.NUMBERED_DOCS.map(n => h('tr', {},
+          h('td', {}, n.label),
+          h('td', {}, h('input', { id: 'nf-' + n.key, class: 'id', value: nf[n.key] || '', placeholder: '형식 없음', disabled: !S.canEdit, style: 'width:100%;min-width:220px',
+            onchange: e => { const val = e.target.value.trim(); const next = { ...(S.settings.numberFormats || {}) }; if (val) next[n.key] = val; else delete next[n.key];
+              S.settings = { ...S.settings, numberFormats: next }; saveSettings(); } })),
+          h('td', { class: 'id', id: 'nf-ex-' + n.key }, nf[n.key] ? numberExample(nf[n.key], exCtx) : '—')))))));
+    return [viewBusinesses(), driveSection, numberSection, h('section', {},
       h('h2', {}, '시험관리 번호 형식'),
       h('ol', { class: 'order' }, fmt.map((k, i) => h('li', {}, slotLabel(k, i),
         L.ID_OPTIONAL.includes(k) ? h('label', { class: 'use-part' }, h('input', { type: 'checkbox', id: 'id-use-' + k, checked: !(S.settings.idOff || []).includes(k), disabled: !S.canEdit,
@@ -1039,6 +1073,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
           ['단계마다 문서 체크리스트가 있습니다. Drive에 파일이 없는 문서는 미작성·작성중을 직접 고르고, 문서 이름을 추가하거나 뺄 수 있습니다.'],
           [b('문서번호'), ': 시험의뢰서, 시험절차서(확정본), 시험계획승인기안문, 시험결과서(확정본), 시험성적서, 성적서발행공문에는 문서번호 칸이 있습니다. 공통 엑셀(번호 대장)에서 받은 번호를 그대로 적습니다. 번호는 이 현황판이 발급하지 않습니다.'],
           ['같은 번호가 다른 시험이나 문서에 이미 있으면 빨간 글씨로 알려줍니다. 대소문자와 앞뒤 공백은 무시하고 비교합니다.'],
+          [b('문서번호 형식'), ': 설정 → 문서번호 형식에서 문서마다 형식을 정하면({YYYY}·{YY}·{CODE}·{NNN}), 새 시험 등록 때 일련번호 앞까지 미리 채워지고, 형식과 다른 번호는 "형식과 다름"으로 표시됩니다. 일련번호를 채우지 않고 등록한 번호는 저장되지 않습니다.'],
           ['시험 관리의 ', b('번호·시험명 검색'), '에 문서번호, 고유번호, 시험명, 과제명, 의뢰기관명의 일부를 넣으면 해당 시험만 보입니다.'],
           ['문서 파일 자체는 현황판에 저장되지 않습니다. 파일은 구글 드라이브에 두고 링크만 기록합니다.'],
           [b('Drive에 폴더 만들기'), ': 새 시험 등록 화면의 체크박스입니다. 켠 채로 등록하면 시험관리 번호 이름의 폴더와 단계별 하위 폴더 9개를 구글 드라이브에 만들고 폴더 링크를 채웁니다. 상위 폴더는 설정 → 구글 드라이브에서 정하며, 지정하지 않으면 이 기능을 쓸 수 없습니다(내 드라이브 맨 위에 만들지 않음). claude.ai에 Google Drive 커넥터가 연결돼 있어야 하고, 처음 한 번은 사용 허락 창이 뜹니다.'],
@@ -1140,6 +1175,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
       if (Array.isArray(d.businesses)) next.businesses = d.businesses.filter(b => b && b.id && b.name);
       next.idOff = Array.isArray(d.idOff) ? d.idOff.filter(k => L.ID_OPTIONAL.includes(k)) : [];
       next.driveParent = L.parseFolderId(d.driveParent) || '';
+      next.numberFormats = L.normalizeSettings(d).numberFormats;
       S.settings = next;
       S.tests = S.tests.map(withBiz);
       requestRender();

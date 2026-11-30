@@ -65,6 +65,43 @@
     });
     return { ...test, docs };
   }
+  // ---------- 문서번호 형식: {YYYY} {YY} {CODE} {N…}(일련번호 자릿수) ----------
+  const FORMAT_TOKEN = /\{(YYYY|YY|CODE|N+)\}/g;
+  function numberContext(test) {
+    return { year: String((test && test.requestDate) || '').slice(0, 4), code: String((test && test.businessCode) || '') };
+  }
+  function numberPrefix(format, ctx) {
+    const f = String(format || '');
+    if (!f) return '';
+    // 일련번호나 값을 모르는 항목(예: 사업 미선택)이 나오면 그 앞까지만 채운다
+    let out = '', last = 0, m;
+    FORMAT_TOKEN.lastIndex = 0;
+    while ((m = FORMAT_TOKEN.exec(f))) {
+      const t = m[1];
+      const val = t === 'YYYY' ? ctx.year : t === 'YY' ? String(ctx.year || '').slice(2) : t === 'CODE' ? ctx.code : '';
+      out += f.slice(last, m.index);
+      if (!val) return out;
+      out += val; last = m.index + m[0].length;
+    }
+    return out + f.slice(last);
+  }
+  function checkNumber(number, format, ctx) {
+    const n = String(number || '').trim();
+    if (!n) return 'empty';
+    if (!String(format || '').trim()) return 'ok';
+    const esc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    let re = '', last = 0, m;
+    FORMAT_TOKEN.lastIndex = 0;
+    while ((m = FORMAT_TOKEN.exec(format))) {
+      re += esc(format.slice(last, m.index));
+      const t = m[1];
+      re += t === 'YYYY' ? esc(ctx.year) : t === 'YY' ? esc(String(ctx.year).slice(2)) : t === 'CODE' ? esc(ctx.code) : '\\d{' + t.length + '}';
+      last = m.index + m[0].length;
+    }
+    re += esc(format.slice(last));
+    return new RegExp('^' + re + '$', 'i').test(n) ? 'ok' : 'mismatch';
+  }
+
   const numKey = v => String(v == null ? '' : v).trim().toUpperCase();
   function findDuplicateNumber(tests, testId, docId, number) {
     const k = numKey(number);
@@ -563,7 +600,10 @@
       .map(b => ({ id: str(b.id), name: str(b.name).trim(), code: normalizeCode(b.code) }));
     const idOff = (Array.isArray(r.idOff) ? r.idOff : []).filter((k, i, a) => ID_OPTIONAL.includes(k) && a.indexOf(k) === i);
     const driveParent = parseFolderId(r.driveParent) || '';
-    return { idFormat: fmt.length ? fmt : DEFAULT_ID_FORMAT.slice(), idOff, driveParent, businesses };
+    const numberFormats = {};
+    for (const [k, v] of Object.entries(r.numberFormats && typeof r.numberFormats === 'object' ? r.numberFormats : {}))
+      if (NUMBER_LABELS[k] && typeof v === 'string' && v.trim()) numberFormats[k] = v.trim();
+    return { idFormat: fmt.length ? fmt : DEFAULT_ID_FORMAT.slice(), idOff, driveParent, numberFormats, businesses };
   }
 
   function parseBackup(text) {
@@ -596,7 +636,7 @@
         if (clash) return { error: '백업의 사업코드 ' + b.code + '가 지금 다른 사업("' + clash.name + '")에 쓰이고 있습니다. 설정에서 코드를 맞춘 뒤 다시 가져오세요.' };
         byId.set(b.id, b);
       }
-      settings = { idFormat: cs.idFormat, idOff: cs.idOff, driveParent: cs.driveParent, businesses: [...byId.values()] };
+      settings = { idFormat: cs.idFormat, idOff: cs.idOff, driveParent: cs.driveParent, numberFormats: cs.numberFormats, businesses: [...byId.values()] };
     }
     const summary = { added: 0, updated: 0, unchanged: 0, deleted: 0 };
     const writes = [];
@@ -625,6 +665,7 @@
   const api = {
     DRIVE_SERVER, parseFolderId, createTestFolders, parseDocFileName, folderStage,
     readDriveTree, matchDriveFiles, applyDriveScan, driveAlerts, linkDriveFile, unlinkDriveFile, ignoreDriveFile, addDocFromDriveFile,
+    numberContext, numberPrefix, checkNumber,
     NUMBERED_DOCS, isNumberedDoc, docNumbers, migrateDocs, findDuplicateNumber, matchesSearch,
     isHttps, linkedDocs, completedList, testsToCsv, backupJson, parseBackup, normalizeTest, normalizeSettings, planImport, normalizeCode, validateBusiness, resolveBusiness, businessUsage,
     STAGES, FOLDERS, GATES, DEFAULT_DOCS, ID_FIELDS, DEFAULT_ID_FORMAT, ID_OPTIONAL, effectiveIdFormat, UNNAMED,

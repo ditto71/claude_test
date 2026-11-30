@@ -860,3 +860,48 @@ test('V2: folder creation option is larger and the folder structure folds (close
   assert.equal(r.copyVisible, true);
   assert.equal(r.opened, true);
 });
+
+async function setFormats(p) {
+  await p.evaluate(() => { location.hash = '#preferences'; }); await p.waitForTimeout(100);
+  await p.fill('#nf-request', 'ABC-{YYYY}-4200-{NNN}'); await p.focus('#b-new-name'); await p.waitForTimeout(120);
+  await p.fill('#nf-procedure', 'XYZ-{YY}-{CODE}-{NNNN}'); await p.focus('#b-new-name'); await p.waitForTimeout(120);
+  await p.evaluate(() => { location.hash = '#manage'; }); await p.waitForTimeout(100);
+}
+
+test('NF1: number formats are set in settings with a live example', { skip }, async () => {
+  const r = await run(async p => {
+    await setFormats(p);
+    await p.evaluate(() => { location.hash = '#preferences'; }); await p.waitForTimeout(100);
+    return { saved: await p.evaluate(() => window.__settings().numberFormats), example: await p.textContent('#nf-ex-procedure') };
+  });
+  assert.deepEqual(r.saved, { request: 'ABC-{YYYY}-4200-{NNN}', procedure: 'XYZ-{YY}-{CODE}-{NNNN}' });
+  assert.match(r.example, /XYZ-\d\d-RNDT-0001/);
+});
+
+test('NF2: registration prefills number prefixes and drops numbers left unfinished', { skip }, async () => {
+  const r = await run(async p => {
+    await setFormats(p);
+    await p.click('text=새 시험 등록');
+    await p.selectOption('#n-business', 'b2'); await p.fill('#n-requestDate', '2026-03-02');
+    await p.fill('#n-requester', 'Q'); await p.fill('#n-testName', '형식시험');
+    await p.click('details.reg-numbers > summary'); await p.waitForTimeout(60);
+    const pre = { req: await p.inputValue('#n-num-request'), proc: await p.inputValue('#n-num-procedure') };
+    await p.fill('#n-num-procedure', 'XYZ-26-6GVT-0012');
+    await p.click('form.panel button[type=submit]'); await p.waitForTimeout(250);
+    const t = await p.evaluate(() => [...window.__store.values()].find(x => x.testName === '형식시험'));
+    return { pre, req: t.docs.find(d => d.kind === 'request').number, proc: t.docs.find(d => d.kind === 'procedure').number };
+  });
+  assert.deepEqual(r.pre, { req: 'ABC-2026-4200-', proc: 'XYZ-26-6GVT-' });
+  assert.equal(r.req, '');
+  assert.equal(r.proc, 'XYZ-26-6GVT-0012');
+});
+
+test('NF3: the detail view flags a number that does not fit its format', { skip }, async () => {
+  const text = await run(async p => {
+    await setFormats(p);
+    await p.click('tr.row'); await p.waitForTimeout(80);
+    await p.fill('#d-num-1-0', 'ABC-2026-4200-7'); await p.focus('#d-memo'); await p.waitForTimeout(250);
+    return p.textContent('.stage:nth-child(1)');
+  });
+  assert.match(text, /형식과 다름/);
+});
