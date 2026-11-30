@@ -44,7 +44,7 @@
     const out = {};
     for (const n of NUMBERED_DOCS) {
       const d = (test.docs || []).find(x => kindOf(x) === n.key);
-      out[n.key] = d && d.number ? String(d.number) : '';
+      out[n.key] = d ? String((d.drive && d.drive.number) || d.number || '') : '';
     }
     return out;
   }
@@ -336,6 +336,92 @@
     return n >= 1 && n <= 9 ? n : null;
   }
 
+  // ---------- Drive 확인 결과를 문서에 반영 (원칙: Drive가 정본, 현황판은 읽기만) ----------
+  const squash = v => String(v == null ? '' : v).replace(/[\s_\-]/g, '').toLowerCase();
+  function kindStage(kind) { const n = NUMBERED_DOCS.find(x => x.key === kind); return n ? n.stage : null; }
+
+  // 파일마다 연결할 문서를 정한다. 순서: 사용자 연결 → 기대 문서번호 → 종류 단어(같은 단계) → 추가 문서 이름 → 종류 단어(다른 단계)
+  function matchDriveFiles(test, files) {
+    const docs = test.docs || [];
+    const links = test.driveLinks || {};
+    const ignored = new Set(test.driveIgnored || []);
+    const hits = {};
+    const unmatched = [];
+    const assign = (d, file, number) => { (hits[d.id] = hits[d.id] || []).push({ file, number }); };
+    for (const file of files || []) {
+      const p = parseDocFileName(file.name);
+      const nameKey = squash(file.name);
+      const linked = links[file.id] && docs.find(d => d.id === links[file.id]);
+      if (linked) { assign(linked, file, p.number); continue; }
+      if (ignored.has(file.id)) continue;
+      const byNumber = docs.find(d => d.number && nameKey.includes(squash(d.number)));
+      if (byNumber) { assign(byNumber, file, p.number || String(byNumber.number).trim()); continue; }
+      const byKind = p.kind ? docs.find(d => kindOf(d) === p.kind) : null;
+      if (byKind && (file.stage == null || file.stage === kindStage(p.kind))) { assign(byKind, file, p.number); continue; }
+      const byName = docs.filter(d => !kindOf(d) && d.name && d.stage === file.stage && nameKey.includes(squash(d.name)))
+        .sort((a, b) => squash(b.name).length - squash(a.name).length)[0];
+      if (byName) { assign(byName, file, ''); continue; }
+      if (byKind) { assign(byKind, file, p.number); continue; }
+      unmatched.push(file);
+    }
+    const byDoc = {};
+    for (const [id, list] of Object.entries(hits)) {
+      list.sort((a, b) => String(b.file.modified || '').localeCompare(String(a.file.modified || '')));
+      byDoc[id] = { file: list[0].file, number: list[0].number, extra: list.length - 1 };
+    }
+    return { byDoc, unmatched };
+  }
+
+  function applyDriveScan(test, files, checkedAt) {
+    const list = Array.isArray(files) ? files : [];
+    const m = matchDriveFiles(test, list);
+    const ids = new Set(list.map(f => f.id));
+    const reapply = checkedAt === test.driveCheckedAt;
+    const lost = reapply ? (test.driveLost || []).slice() : [];
+    const docs = (test.docs || []).map(d => {
+      const a = m.byDoc[d.id];
+      if (a) {
+        const f = a.file;
+        return { ...d, drive: { fileId: f.id, name: f.name, url: f.url, modified: f.modified || '', number: a.number || '', stage: f.stage == null ? null : f.stage, extra: a.extra }, url: f.url, status: 'stored' };
+      }
+      const { drive, ...rest } = d;
+      if (drive && !ids.has(drive.fileId) && !lost.some(x => x.docId === d.id)) lost.push({ docId: d.id, name: d.name });
+      const wasLinked = !!drive || d.status === 'stored';
+      return { ...rest, url: '', status: wasLinked ? 'none' : d.status };
+    });
+    const stillLost = lost.filter(x => docs.some(d => d.id === x.docId && !d.drive));
+    return { ...test, docs, driveFiles: list, driveCheckedAt: checkedAt, driveLost: stillLost };
+  }
+
+  function driveAlerts(test) {
+    if (!Array.isArray(test.driveFiles)) return [];
+    const out = [];
+    for (const d of test.docs || []) {
+      if (!d.drive) continue;
+      const exp = String(d.number || '').trim(), act = String(d.drive.number || '').trim();
+      if (exp && act && squash(exp) !== squash(act)) out.push({ type: 'number', docId: d.id, expected: exp, actual: act });
+      if (d.drive.stage != null && d.drive.stage !== d.stage) out.push({ type: 'folder', docId: d.id, fileStage: d.drive.stage });
+    }
+    for (const file of matchDriveFiles(test, test.driveFiles).unmatched) out.push({ type: 'unmatched', file });
+    for (const x of test.driveLost || []) if ((test.docs || []).some(d => d.id === x.docId && !d.drive)) out.push({ type: 'lost', docId: x.docId, name: x.name });
+    return out;
+  }
+
+  const rescan = t => applyDriveScan(t, t.driveFiles || [], t.driveCheckedAt);
+  function linkDriveFile(test, fileId, docId) {
+    return rescan({ ...test, driveLinks: { ...(test.driveLinks || {}), [fileId]: docId }, driveIgnored: (test.driveIgnored || []).filter(x => x !== fileId) });
+  }
+  function ignoreDriveFile(test, fileId) {
+    const ig = test.driveIgnored || [];
+    return rescan({ ...test, driveIgnored: ig.includes(fileId) ? ig : [...ig, fileId] });
+  }
+  function addDocFromDriveFile(test, fileId, name, stage) {
+    const id = 'f-' + fileId;
+    const docs = (test.docs || []).some(d => d.id === id) ? test.docs
+      : [...(test.docs || []), { id, stage: Math.min(9, Math.max(1, parseInt(stage, 10) || 1)), name: String(name || '').trim() || '추가 문서', status: 'none', url: '', number: '' }];
+    return linkDriveFile({ ...test, docs }, fileId, id);
+  }
+
   function isHttps(url) { return /^https:\/\//i.test(String(url || '')); }
 
   // ---------- 내보내기 ----------
@@ -392,7 +478,18 @@
       url: str(d.url),
       number: str(d.number).trim(),
       ...(NUMBER_LABELS[d.kind] ? { kind: d.kind } : {}),
+      ...(d.drive && typeof d.drive === 'object' && str(d.drive.fileId) ? { drive: {
+        fileId: str(d.drive.fileId), name: str(d.drive.name), url: isHttps(d.drive.url) ? str(d.drive.url) : '',
+        modified: str(d.drive.modified), number: str(d.drive.number).trim(),
+        stage: d.drive.stage >= 1 && d.drive.stage <= 9 ? Number(d.drive.stage) : null, extra: Math.max(0, parseInt(d.drive.extra, 10) || 0) } } : {}),
     }));
+    const driveExtra = {};
+    if (Array.isArray(r.driveFiles)) driveExtra.driveFiles = r.driveFiles.filter(f => f && str(f.id)).map(f => ({
+      id: str(f.id), name: str(f.name), url: isHttps(f.url) ? str(f.url) : '', modified: str(f.modified), stage: f.stage >= 1 && f.stage <= 9 ? Number(f.stage) : null }));
+    if (str(r.driveCheckedAt)) driveExtra.driveCheckedAt = str(r.driveCheckedAt);
+    if (r.driveLinks && typeof r.driveLinks === 'object') driveExtra.driveLinks = Object.fromEntries(Object.entries(r.driveLinks).filter(([k, v]) => k && typeof v === 'string'));
+    if (Array.isArray(r.driveIgnored)) driveExtra.driveIgnored = r.driveIgnored.filter(x => typeof x === 'string');
+    if (Array.isArray(r.driveLost)) driveExtra.driveLost = r.driveLost.filter(x => x && typeof x.docId === 'string').map(x => ({ docId: x.docId, name: str(x.name) }));
     return {
       id: str(r.id),
       businessId: str(r.businessId), business: str(r.business), businessCode: str(r.businessCode),
@@ -402,6 +499,7 @@
       gates: { '3': dateOrNull(g['3']), '5': dateOrNull(g['5']), '8': dateOrNull(g['8']) },
       completed, delayReason: str(r.delayReason), memo: str(r.memo), driveUrl: str(r.driveUrl), docs,
       createdAt: str(r.createdAt) || new Date().toISOString(),
+      ...driveExtra,
     };
   }
 
@@ -474,6 +572,7 @@
 
   const api = {
     DRIVE_SERVER, parseFolderId, createTestFolders, parseDocFileName, folderStage,
+    matchDriveFiles, applyDriveScan, driveAlerts, linkDriveFile, ignoreDriveFile, addDocFromDriveFile,
     NUMBERED_DOCS, isNumberedDoc, docNumbers, migrateDocs, findDuplicateNumber, matchesSearch,
     isHttps, linkedDocs, completedList, testsToCsv, backupJson, parseBackup, normalizeTest, normalizeSettings, planImport, normalizeCode, validateBusiness, resolveBusiness, businessUsage,
     STAGES, FOLDERS, GATES, DEFAULT_DOCS, ID_FIELDS, DEFAULT_ID_FORMAT, ID_OPTIONAL, effectiveIdFormat, UNNAMED,
