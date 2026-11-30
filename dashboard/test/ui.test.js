@@ -568,37 +568,69 @@ test('G1: settings stores the Drive parent folder from a link', { skip }, async 
   assert.equal(r.after, 'PARENT123456');
 });
 
-test('G2: the create-folders button makes the folders and fills the link', { skip }, async () => {
+test('G2: registering with "Drive에 폴더 만들기" makes the folders and fills the link', { skip }, async () => {
   const r = await run(async p => {
     await p.evaluate(() => { location.hash = '#preferences'; }); await p.waitForTimeout(100);
     await p.fill('#drive-parent', 'PARENT123456'); await p.focus('#b-new-name'); await p.waitForTimeout(120);
     await p.evaluate(() => { location.hash = '#manage'; }); await p.waitForTimeout(100);
-    await p.click('tr.row'); await p.waitForTimeout(80);
-    await p.click('text=Drive에 폴더 만들기'); await p.waitForTimeout(400);
+    await p.click('text=새 시험 등록');
+    const checked = await p.isChecked('#n-make-folder');
+    await p.selectOption('#n-business', 'b1'); await p.fill('#n-requester', 'Q'); await p.fill('#n-testName', '폴더시험'); await p.fill('#n-requestDate', '2026-03-02');
+    await p.click('form.panel button[type=submit]'); await p.waitForTimeout(500);
     return {
+      checked,
       calls: await p.evaluate(() => window.__mcpCalls.map(c => [c.tool, c.input.title, c.input.parentId || ''])),
-      url: await p.evaluate(() => window.__store.get('x').driveUrl),
-      msg: await p.textContent('.drive-msg'),
-      button: !!(await p.$('text=Drive에 폴더 만들기')),
+      url: await p.evaluate(() => [...window.__store.values()].find(x => x.testName === '폴더시험').driveUrl),
+      detailButton: !!(await p.$('#detail >> text=Drive에 폴더 만들기')),
     };
   });
+  assert.equal(r.checked, true);
   assert.equal(r.calls.length, 10);
-  assert.deepEqual(r.calls[0], ['create_file', '2026-R-T', 'PARENT123456']);
+  assert.deepEqual(r.calls[0], ['create_file', '2026-RNDT-Q-폴더시험', 'PARENT123456']);
   assert.ok(r.calls.slice(1).every(c => c[2] === 'F0'));
   assert.equal(r.url, 'https://drive.google.com/drive/folders/F0');
-  assert.match(r.msg, /만들었습니다/);
-  assert.equal(r.button, false);
+  assert.equal(r.detailButton, false);
 });
 
-test('G3: a missing Google Drive connector is explained and nothing is saved', { skip }, async () => {
+test('G3: a missing Google Drive connector still registers the test and explains why', { skip }, async () => {
   const r = await run(async p => {
     await p.evaluate(() => { window.__mcpFail = { code: 'server_not_connected', message: 'x' }; });
-    await p.click('text=Drive에 폴더 만들기'); await p.waitForTimeout(200);
-    return { msg: await p.textContent('.drive-msg'), url: await p.evaluate(() => window.__store.get('x').driveUrl) };
+    await p.click('text=새 시험 등록');
+    await p.selectOption('#n-business', 'b1'); await p.fill('#n-requester', 'Q'); await p.fill('#n-testName', '실패시험');
+    await p.click('form.panel button[type=submit]'); await p.waitForTimeout(400);
+    const t = await p.evaluate(() => [...window.__store.values()].find(x => x.testName === '실패시험'));
+    return { exists: !!t, url: t && t.driveUrl, msg: await p.textContent('.drive-msg') };
   });
-  assert.match(r.msg, /커넥터/);
-  assert.match(r.msg, /Google Drive/);
+  assert.equal(r.exists, true);
   assert.equal(r.url, '');
+  assert.match(r.msg, /커넥터/);
+});
+
+test('G4: unticking folder creation lets you paste an existing folder link at registration', { skip }, async () => {
+  const r = await run(async p => {
+    await p.click('text=새 시험 등록');
+    await p.uncheck('#n-make-folder');
+    await p.selectOption('#n-business', 'b1'); await p.fill('#n-requester', 'Q'); await p.fill('#n-testName', '링크시험');
+    await p.fill('#n-driveUrl', 'https://drive.google.com/drive/folders/EXIST123456');
+    await p.click('form.panel button[type=submit]'); await p.waitForTimeout(300);
+    return { calls: await p.evaluate(() => window.__mcpCalls.length), url: await p.evaluate(() => [...window.__store.values()].find(x => x.testName === '링크시험').driveUrl) };
+  });
+  assert.equal(r.calls, 0);
+  assert.equal(r.url, 'https://drive.google.com/drive/folders/EXIST123456');
+});
+
+test('G5: in the detail view a pasted folder link turns the box to 연결됨; a bad link says so', { skip }, async () => {
+  const r = await run(async p => {
+    const before = await p.textContent('details.drive-box > summary');
+    if (!(await p.$eval('details.drive-box', d => d.open))) await p.click('details.drive-box > summary');
+    await p.fill('#d-driveUrl', 'https://drive.google.com/drive/folders/GOOD123456'); await p.focus('#d-memo'); await p.waitForTimeout(250);
+    const good = await p.textContent('details.drive-box > summary');
+    await p.fill('#d-driveUrl', 'https://example.com/x'); await p.focus('#d-memo'); await p.waitForTimeout(250);
+    return { before, good, bad: await p.textContent('details.drive-box > summary') };
+  });
+  assert.match(r.before, /미연결/);
+  assert.match(r.good, /연결됨/);
+  assert.match(r.bad, /링크 확인 필요/);
 });
 
 test('C2: the Drive folder box folds; it starts closed once a link exists and stays as the user left it', { skip }, async () => {
