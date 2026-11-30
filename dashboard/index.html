@@ -593,7 +593,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
         const v = id => document.getElementById(id).value.trim();
         const b = bizById(v('n-business'));
         if (!b) return;
-        const makeFolder = !!(S.mcp && document.getElementById('n-make-folder') && document.getElementById('n-make-folder').checked);
+        const makeFolder = !!(S.mcp && S.settings.driveParent && document.getElementById('n-make-folder') && document.getElementById('n-make-folder').checked);
         const linkEl = document.getElementById('n-driveUrl');
         const regOpts = { makeFolder, driveUrl: !makeFolder && linkEl ? linkEl.value : '' };
         createTest({ businessId: b.id, business: b.name, businessCode: b.code, project: v('n-project'), requester: v('n-requester'), testName: v('n-testName'), requestDate: v('n-requestDate') || TODAY,
@@ -611,10 +611,11 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
       h('div', { class: 'fields' },
         fld('n-g3', '목표일: 절차서 확정', 'date'), fld('n-g5', '목표일: 시험수행 완료', 'date'), fld('n-g8', '목표일: 성적서 발행', 'date')),
       h('div', { class: 'reg-drive' },
-        S.mcp ? h('label', { class: 'use-part' }, h('input', { type: 'checkbox', id: 'n-make-folder', checked: S.draft['n-make-folder'] !== false,
+        S.mcp && S.settings.driveParent ? h('label', { class: 'use-part' }, h('input', { type: 'checkbox', id: 'n-make-folder', checked: S.draft['n-make-folder'] !== false,
           onchange: e => { S.draft['n-make-folder'] = e.target.checked; render(); } }),
-          'Drive에 폴더 만들기 (상위폴더 지정은 설정에서)') : null,
-        !S.mcp || S.draft['n-make-folder'] === false ? fld('n-driveUrl', '기존 Drive 폴더 링크 (선택)', 'url') : null),
+          'Drive에 폴더 만들기 (상위폴더 지정은 설정에서)')
+          : S.mcp ? h('p', { class: 'hint', style: 'margin:0' }, 'Drive에 폴더 만들기: 설정에서 상위 폴더를 지정하면 쓸 수 있습니다.') : null,
+        !S.mcp || !S.settings.driveParent || S.draft['n-make-folder'] === false ? fld('n-driveUrl', '기존 Drive 폴더 링크 (선택)', 'url') : null),
       h('div', { class: 'reg-folders' },
         h('div', { class: 'toolbar', style: 'margin:0' }, h('strong', {}, '폴더 구조'),
           h('button', { type: 'button', onclick: e => copy(regFolderText(), e.currentTarget) }, '폴더 구조 복사')),
@@ -648,6 +649,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
       case 'blocked_by_policy': return '조직 정책으로 Google Drive 사용이 막혀 있습니다.';
       case 'not_granted': case 'capability_disabled': case 'capability_removed': return '이 화면에서는 Google Drive 연결을 쓸 수 없습니다. claude.ai에서 페이지를 열어 주세요.';
       case 'tool_error': return 'Google Drive가 요청을 거절했습니다: ' + String(message || '').slice(0, 200);
+      case 'no_parent': return '설정에서 시험 폴더를 만들 상위 폴더를 먼저 지정하세요.';
       case 'not_folder': return '폴더가 아닌 항목이 만들어졌을 수 있습니다. Drive에서 확인해 주세요.';
       default: return 'Google Drive 응답을 받지 못했습니다. 폴더가 만들어졌을 수 있으니 Drive에서 확인하고, 없으면 다시 누르세요.';
     }
@@ -970,7 +972,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
     const driveSection = h('section', {},
       h('h2', {}, '구글 드라이브'),
       h('div', { class: 'fields', style: 'max-width:720px' },
-        h('label', {}, '시험 폴더를 만들 상위 폴더 (비우면 내 드라이브 최상위)',
+        h('label', {}, '시험 폴더를 만들 상위 폴더 (지정해야 폴더 만들기를 쓸 수 있음)',
           h('input', { id: 'drive-parent', placeholder: 'https://drive.google.com/drive/folders/…', value: parent || '', disabled: !S.canEdit,
             onchange: e => {
               const v = L.parseFolderId(e.target.value);
@@ -1030,7 +1032,7 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
           ['같은 번호가 다른 시험이나 문서에 이미 있으면 빨간 글씨로 알려줍니다. 대소문자와 앞뒤 공백은 무시하고 비교합니다.'],
           ['시험 관리의 ', b('번호·시험명 검색'), '에 문서번호, 고유번호, 시험명, 과제명, 의뢰기관명의 일부를 넣으면 해당 시험만 보입니다.'],
           ['문서 파일 자체는 현황판에 저장되지 않습니다. 파일은 구글 드라이브에 두고 링크만 기록합니다.'],
-          [b('Drive에 폴더 만들기'), ': 새 시험 등록 화면의 체크박스입니다. 켠 채로 등록하면 시험관리 번호 이름의 폴더와 단계별 하위 폴더 9개를 구글 드라이브에 만들고 폴더 링크를 채웁니다. 상위 폴더는 설정 → 구글 드라이브에서 정합니다. claude.ai에 Google Drive 커넥터가 연결돼 있어야 하고, 처음 한 번은 사용 허락 창이 뜹니다.'],
+          [b('Drive에 폴더 만들기'), ': 새 시험 등록 화면의 체크박스입니다. 켠 채로 등록하면 시험관리 번호 이름의 폴더와 단계별 하위 폴더 9개를 구글 드라이브에 만들고 폴더 링크를 채웁니다. 상위 폴더는 설정 → 구글 드라이브에서 정하며, 지정하지 않으면 이 기능을 쓸 수 없습니다(내 드라이브 맨 위에 만들지 않음). claude.ai에 Google Drive 커넥터가 연결돼 있어야 하고, 처음 한 번은 사용 허락 창이 뜹니다.'],
         ])),
       sec('설정',
         ul([

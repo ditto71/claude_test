@@ -568,6 +568,26 @@ test('G1: settings stores the Drive parent folder from a link', { skip }, async 
   assert.equal(r.after, 'PARENT123456');
 });
 
+async function setParent(p) {
+  await p.evaluate(() => { location.hash = '#preferences'; }); await p.waitForTimeout(100);
+  await p.fill('#drive-parent', 'PARENT123456'); await p.focus('#b-new-name'); await p.waitForTimeout(120);
+  await p.evaluate(() => { location.hash = '#manage'; }); await p.waitForTimeout(100);
+}
+
+test('G6: without a parent folder the registration form offers no folder creation and Drive is never written', { skip }, async () => {
+  const r = await run(async p => {
+    await p.click('text=새 시험 등록');
+    const box = !!(await p.$('#n-make-folder'));
+    const note = await p.textContent('.reg-drive');
+    await p.selectOption('#n-business', 'b1'); await p.fill('#n-requester', 'Q'); await p.fill('#n-testName', '부모없음');
+    await p.click('form.panel button[type=submit]'); await p.waitForTimeout(300);
+    return { box, note, calls: await p.evaluate(() => window.__mcpCalls.length) };
+  });
+  assert.equal(r.box, false);
+  assert.match(r.note, /설정에서 상위 폴더를 지정하면/);
+  assert.equal(r.calls, 0);
+});
+
 test('G2: registering with "Drive에 폴더 만들기" makes the folders and fills the link', { skip }, async () => {
   const r = await run(async p => {
     await p.evaluate(() => { location.hash = '#preferences'; }); await p.waitForTimeout(100);
@@ -594,6 +614,7 @@ test('G2: registering with "Drive에 폴더 만들기" makes the folders and fil
 
 test('G3: a missing Google Drive connector still registers the test and explains why', { skip }, async () => {
   const r = await run(async p => {
+    await setParent(p);
     await p.evaluate(() => { window.__mcpFail = { code: 'server_not_connected', message: 'x' }; });
     await p.click('text=새 시험 등록');
     await p.selectOption('#n-business', 'b1'); await p.fill('#n-requester', 'Q'); await p.fill('#n-testName', '실패시험');
@@ -608,6 +629,7 @@ test('G3: a missing Google Drive connector still registers the test and explains
 
 test('G4: unticking folder creation lets you paste an existing folder link at registration', { skip }, async () => {
   const r = await run(async p => {
+    await setParent(p);
     await p.click('text=새 시험 등록');
     await p.uncheck('#n-make-folder');
     await p.selectOption('#n-business', 'b1'); await p.fill('#n-requester', 'Q'); await p.fill('#n-testName', '링크시험');

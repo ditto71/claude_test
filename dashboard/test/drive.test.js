@@ -40,15 +40,16 @@ test('createTestFolders makes the test folder then nine subfolders inside it', a
   assert.ok(d.calls.slice(1).every(c => c.input.parentId === 'F0'));
 });
 
-test('createTestFolders without a parent creates at the top of My Drive', async () => {
+test('createTestFolders refuses without a parent folder and never calls Drive', async () => {
   const d = fakeDrive();
-  await L.createTestFolders(d.callTool, { name: 'X', parentId: '' });
-  assert.equal('parentId' in d.calls[0].input, false);
+  const r = await L.createTestFolders(d.callTool, { name: 'X', parentId: '' });
+  assert.deepEqual([r.ok, r.code], [false, 'no_parent']);
+  assert.equal(d.calls.length, 0);
 });
 
 test('createTestFolders reports a failure on the test folder with its code', async () => {
   const d = fakeDrive({ failAt: 0, failCode: 'server_not_connected' });
-  const r = await L.createTestFolders(d.callTool, { name: 'X' });
+  const r = await L.createTestFolders(d.callTool, { name: 'X', parentId: 'P1' });
   assert.equal(r.ok, false);
   assert.equal(r.code, 'server_not_connected');
   assert.equal(d.calls.length, 1);
@@ -56,7 +57,7 @@ test('createTestFolders reports a failure on the test folder with its code', asy
 
 test('createTestFolders keeps the link and lists missing subfolders when one fails', async () => {
   const d = fakeDrive({ failAt: 3 });
-  const r = await L.createTestFolders(d.callTool, { name: 'X' });
+  const r = await L.createTestFolders(d.callTool, { name: 'X', parentId: 'P1' });
   assert.equal(r.ok, true);
   assert.equal(r.url, 'https://drive.google.com/drive/folders/F0');
   assert.deepEqual(r.missing, L.FOLDERS.slice(2));
@@ -65,7 +66,7 @@ test('createTestFolders keeps the link and lists missing subfolders when one fai
 });
 
 test('createTestFolders refuses a result that is not a folder', async () => {
-  const r = await L.createTestFolders(fakeDrive({ notFolder: true }).callTool, { name: 'X' });
+  const r = await L.createTestFolders(fakeDrive({ notFolder: true }).callTool, { name: 'X', parentId: 'P1' });
   assert.equal(r.ok, false);
   assert.equal(r.code, 'not_folder');
 });

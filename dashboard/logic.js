@@ -303,6 +303,8 @@
   }
   // 시험 폴더 1개와 단계별 하위 폴더 9개를 순서대로 만든다. 쓰기는 재시도하지 않는다.
   async function createTestFolders(callTool, { name, parentId } = {}) {
+    // 보안: 상위 폴더를 지정하지 않으면 Drive에 쓰지 않는다(내 드라이브 최상위에 만들지 않음)
+    if (!String(parentId || '').trim()) return { ok: false, code: 'no_parent', message: '' };
     let top;
     try { top = await makeFolder(callTool, name, parentId); }
     catch (e) { return { ok: false, code: (e && e.code) || 'upstream_error', message: (e && e.message) || '' }; }
