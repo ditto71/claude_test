@@ -1027,14 +1027,14 @@ body.skin-c .cell { height: 18px; border-radius: 0; }
             onchange: e => { const val = e.target.value.trim(); const next = { ...(S.settings.numberFormats || {}) }; if (val) next[n.key] = val; else delete next[n.key];
               S.settings = { ...S.settings, numberFormats: next }; saveSettings(); } })),
           h('td', { class: 'id', id: 'nf-ex-' + n.key }, nf[n.key] ? numberExample(nf[n.key], exCtx) : '—')))))));
-    return [viewBusinesses(), driveSection, numberSection, h('section', {},
+    return [viewBusinesses(), numberSection, h('section', {},
       h('h2', {}, '시험관리 번호 형식'),
       h('ol', { class: 'order' }, fmt.map((k, i) => h('li', {}, slotLabel(k, i),
         L.ID_OPTIONAL.includes(k) ? h('label', { class: 'use-part' }, h('input', { type: 'checkbox', id: 'id-use-' + k, checked: !(S.settings.idOff || []).includes(k), disabled: !S.canEdit,
           onchange: e => { const off = (S.settings.idOff || []).filter(x => x !== k); if (!e.target.checked) off.push(k); S.settings = { ...S.settings, idOff: off }; saveSettings(); } }), '사용') : null,
         S.canEdit ? h('button', { type: 'button', disabled: i === 0, 'aria-label': L.ID_FIELDS[k] + ' 위로', onclick: () => move(i, -1) }, '↑') : null,
         S.canEdit ? h('button', { type: 'button', disabled: i === fmt.length - 1, 'aria-label': L.ID_FIELDS[k] + ' 아래로', onclick: () => move(i, 1) }, '↓') : null))),
-      h('p', {}, '미리보기: ', h('span', { class: 'id id-preview' }, L.buildBaseId(sample, L.effectiveIdFormat(S.settings))))), viewExport()];
+      h('p', {}, '미리보기: ', h('span', { class: 'id id-preview' }, L.buildBaseId(sample, L.effectiveIdFormat(S.settings))))), driveSection, viewExport()];
   }
 
   // ---------- 매뉴얼 ----------

@@ -914,3 +914,10 @@ test('NF4: registration lists internal-memo numbers (approval, notice) on a seco
   });
   assert.deepEqual(rows, [['n-num-request', 'n-num-procedure', 'n-num-result', 'n-num-certificate'], ['n-num-approval', 'n-num-notice']]);
 });
+
+test('O1: the Google Drive settings sit right before data export/import', { skip }, async () => {
+  const heads = await run(async p => { await onSettings(p); return p.$$eval('section > h2', es => es.map(e => e.textContent)); });
+  const i = heads.indexOf('구글 드라이브');
+  assert.ok(i > 0, heads.join(','));
+  assert.equal(heads[i + 1], '데이터 내보내기·가져오기');
+});
