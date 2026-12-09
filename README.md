@@ -43,3 +43,12 @@ claude.ai의 Artifact(웹 페이지)로 동작하고, 데이터는 페이지에 
 - `dashboard/index.html`: 화면
 - 테스트: `cd dashboard && node --test` (화면 테스트는 Playwright가 있을 때만 실행)
 - 설계: `docs/superpowers/specs/2026-11-28-test-dashboard-design.md`
+
+## 로컬에서 쓰기 (설치 없음)
+
+`local/test-dashboard-local.html` 파일을 내려받아 크롬·엣지에서 열면 됩니다.
+
+- 데이터는 그 PC의 그 브라우저에만 저장됩니다. 다른 PC로 옮기거나 보관하려면 설정 → 전체 백업(JSON) 저장 / 백업에서 가져오기를 씁니다.
+- 구글 드라이브 연결(Drive 확인, 폴더 만들기)은 로컬판에 없습니다. 문서 상태는 직접 고릅니다.
+- 파일 위치를 옮기거나 이름을 바꾸면 브라우저에 따라 저장된 데이터가 보이지 않을 수 있으니, 옮기기 전에 백업합니다.
+- 다시 만들기: `node dashboard/build-local.js`
